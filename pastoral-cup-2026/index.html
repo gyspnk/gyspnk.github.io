@@ -1,55 +1,33 @@
-<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pastoral Cup 2026 · Kelas 5–9</title><style>
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 94% 16%,#236653 0,transparent 43%),#0b2926;color:#fff5db;font:clamp(16px,1.7vw,24px)/1.45 system-ui}main{max-width:1440px;margin:auto;padding:3vh 5vw}header,footer,.row{display:flex;gap:.6em;align-items:center;flex-wrap:wrap}header,footer{justify-content:space-between}header{padding-bottom:1em;border-bottom:1px solid #ffffff40}button,select,textarea{font:inherit;border-radius:.55em;padding:.45em .8em;border:1px solid #7ba797;background:#123e36;color:inherit}button{cursor:pointer}button:disabled{opacity:.5}button.primary{background:#f4ce75;color:#16382d;font-weight:bold}button:focus-visible,select:focus-visible{outline:3px solid #f7c760}section{min-height:69vh;padding:4vh 0}h1{font:normal clamp(44px,7.8vw,118px)/.98 Georgia;margin:.25em 0}h2{font:normal clamp(32px,5vw,76px)/1.05 Georgia;margin:.25em 0}.gold,small{color:#f1cb82}.lead{font-size:1.28em;max-width:40em}.theme{font:italic 1.2em Georgia;color:#bbe6cd}footer{border-top:1px solid #ffffff40;padding:1em 0}#agenda{display:grid;grid-template-columns:1fr 1fr;gap:.4em 1em}#agenda button{text-align:left}#agenda small{display:block}.stage{display:grid;grid-template-columns:minmax(190px,1fr) 1fr;gap:4vw;align-items:center}.dial{position:relative;width:min(100%,53vh);margin:auto}.dial:after{content:'▼';position:absolute;top:-.6em;left:50%;transform:translateX(-50%);color:#ffda8e;font-size:2em;text-shadow:0 2px 3px #000}canvas{width:100%;display:block}textarea{width:100%;height:6em}details{margin:.6em 0}summary{cursor:pointer}ol{max-height:22vh;overflow:auto}#result{font:normal 1.6em Georgia;color:#ffd789;overflow-wrap:anywhere}button:hover{border-color:#ffda8e}[hidden]{display:none!important}@media(max-width:700px){.stage,#agenda{grid-template-columns:1fr}.dial{width:min(70vw,36vh)}main{padding:16px}section{min-height:63vh}}
-
-:root{color-scheme:dark}a{color:#f5d28a;text-underline-offset:.22em}a:focus-visible,input:focus-visible{outline:3px solid #f7c760;outline-offset:2px}button:disabled{cursor:default}
-header b{letter-spacing:.035em}header span{font-size:.8em}#page>small{font-weight:700;letter-spacing:.1em}#agenda button{border-color:#ffffff35;background:#123b33}#agenda button:hover{background:#215447;border-color:#f3cd81}#result{min-height:1.5em}body.judging main{max-width:1060px}body.judging h1{font-size:clamp(42px,7vw,84px);margin-bottom:.45em}.judge-card{padding:clamp(14px,3vw,26px);margin:0 0 16px;background:#153b33;border:1px solid #588875;border-radius:16px}.judge-card p{margin:.55em 0}.judge-card label{display:grid;gap:6px;min-width:0}.judge-card label[hidden]{display:none}.judge-card input,.judge-card select{min-width:0;width:100%;border:1px solid #7ba797;border-radius:.55em;background:#0b2926;color:inherit;padding:.48em;font:inherit}.judge-card input:invalid{border-color:#ff9b8f}.judge-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:16px}.judge-grid:not(:empty)+.judge-grid:not(:empty){margin-top:22px}.judge-card details{font-size:.82em}.judge-card details label{margin-top:.55em}#syncStatus,#scoreTotal,#finalScore{color:#f5d28a;font-size:.88em}#scoreFields{border-top:1px solid #588875;padding-top:16px}#scoreFields:empty,#scoreTotal:empty,#finalScore:empty{display:none}
-
-body:not(.judging){background:#091f1e}
-body:not(.judging) main{max-width:1680px}
-body:not(.judging) header{font-size:.82em;color:#e7e9d5}
-body:not(.judging) header b{font-weight:800;text-transform:uppercase;letter-spacing:.11em}
-body:not(.judging) footer{font-size:.83em}
-body:not(.judging) #page{--accent:#f8cf78;--surface:#123c33;position:relative;isolation:isolate;border-radius:clamp(16px,3vw,36px);overflow:hidden;margin:2vh 0;padding:clamp(24px,5vw,76px);min-height:70vh;background:radial-gradient(ellipse at 94% 6%,#ffffff17,transparent 52%),linear-gradient(136deg,var(--surface),#0b2523 83%);box-shadow:inset 0 0 0 1px #d9ffe324}
-body:not(.judging) #page>small,.hero-copy small{display:inline-block;color:var(--accent);padding:.45em .75em;border:1px solid currentColor;border-radius:100px;font-size:.68em;letter-spacing:.13em;font-weight:750}
-body:not(.judging) #page h2{font:800 clamp(36px,6.3vw,100px)/.97 system-ui;letter-spacing:-.064em;margin:.35em 0 .27em;max-width:850px;text-wrap:balance}
-body:not(.judging) #page.session::after,body:not(.judging) #page.awards::after{content:"";position:absolute;z-index:-1;inset:auto -13% -63% auto;width:65%;aspect-ratio:1;border:clamp(16px,3vw,46px) solid color-mix(in srgb,var(--accent),transparent 75%);border-radius:50%;box-shadow:0 0 0 3vw color-mix(in srgb,var(--accent),transparent 88%),0 0 0 7vw color-mix(in srgb,var(--accent),transparent 93%)}
-body:not(.judging) #page[data-slide="3"],body:not(.judging) #page[data-slide="6"]{--accent:#edd0ff;--surface:#533b65}
-body:not(.judging) #page[data-slide="4"]{--accent:#c7e873;--surface:#3e5128}
-body:not(.judging) #page[data-slide="7"]{--accent:#bad9ff;--surface:#234b70}
-body:not(.judging) #page.awards{--accent:#ffe297;--surface:#634427}
-body:not(.judging) #page.draw{--accent:#ffd276;--surface:#284c3c;padding-top:clamp(24px,3vw,46px)}
-body:not(.judging) #page .lead{font-size:clamp(18px,2.8vw,38px);max-width:34ch;line-height:1.3}
-.slide-note{max-width:58ch;border-left:3px solid var(--accent);padding:.12em 0 .12em .85em;color:#edf1db}
-.session h3{font-size:.9em;color:var(--accent);margin-bottom:0}
-.session ol{margin-top:.3em}
-.hero-copy{position:relative;z-index:1;max-width:850px}
-.hero-copy h1{font:850 clamp(64px,10.2vw,164px)/.79 system-ui;letter-spacing:-.095em;margin:.24em 0 .24em;text-shadow:0 .05em .3em #13261f77}
-.hero-copy h1 em{font-style:normal;color:var(--accent)}
-.hero-tagline{font:italic clamp(23px,4vw,61px)/.98 Georgia;color:#f9f0d4;margin:.45em 0}
-.hero-tagline br{display:none}
-.hero-copy .theme{font:600 clamp(15px,2vw,24px)/1.3 system-ui;color:#bdebd6;margin:.8em 0}
-.hero-venue{font-size:.76em;display:flex;gap:.45em 1.15em;flex-wrap:wrap;margin:1em 0 0;color:#e7f1e2}
-.hero-venue span{font-weight:750;color:var(--accent)}
-.hero-art{position:absolute;z-index:-1;right:-4%;top:-38%;width:min(65vw,950px);aspect-ratio:1;display:grid;place-items:center;transform:rotate(-16deg);opacity:.83}
-.hero-art i{position:absolute;width:87%;height:59%;border-radius:50%;border:1.35vw solid #6dcaaa82;box-shadow:0 0 2vw #7ceec47a,inset 0 0 2vw #8df6cf71;transform:rotate(-27deg)}
-.hero-art i:nth-child(2){width:69%;height:46%;border-color:#f5d3848c;transform:rotate(-27deg) translate(5%,12%)}
-.hero-art i:nth-child(3){width:49%;height:34%;border-color:#a6ecb652;transform:rotate(-27deg) translate(15%,28%)}
-.hero-art b{position:absolute;font-size:clamp(24px,5vw,90px);color:#ffe49b;text-shadow:0 0 .65em currentColor;top:35%;left:63%}
-.hero-art b:nth-of-type(2){top:62%;left:33%;font-size:clamp(18px,3vw,48px);color:#caf7db}
-.hero-art b:nth-of-type(3){top:49%;left:82%;font-size:clamp(16px,2vw,36px)}
-#agenda button{min-height:2.85em;border-radius:12px;border-color:#ffffff45}
-body:not(.judging) #page>*,.hero-copy{animation:slide-reveal .38s cubic-bezier(.2,.7,.3,1) both}
-@keyframes slide-reveal{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
-@media(max-width:700px){body:not(.judging) #page{min-height:65vh}.hero-copy h1{font-size:clamp(49px,13vw,84px)}.hero-tagline br{display:initial}.hero-art{right:-31%;top:-10%;width:103vw;opacity:.36}.program #agenda{grid-template-columns:1fr}.program #agenda button{min-height:0}.stage{gap:16px}.dial{width:min(62vw,36vh)}}
-@media(prefers-reduced-motion:reduce){body:not(.judging) #page>*,.hero-copy{animation:none}}
-
-.landing .hero-copy h1{font-size:clamp(52px,8vw,132px);line-height:.88;max-width:9ch}
-.landing .hero-tagline{font-size:clamp(24px,3.4vw,48px)}
-.entry-menu{display:flex;flex-direction:column;max-width:21rem;gap:.55em;margin-top:1.2em}
-.entry-menu a{display:block;border:1px solid #e5c376;border-radius:12px;padding:.6em .95em;font-weight:750;text-decoration:none;background:#123e36;color:#fff0c6}
-.entry-menu a:first-child{background:#f4ce75;color:#143a31}
-.entry-menu a:hover{box-shadow:0 0 0 2px #fff5db}
-</style><main><header><b>Pastoral Cup <span class="gold">2026</span></b><span>Kelas 5–9 · Sekolah Kristen Kanaan Kubu Raya</span></header><section id="page"></section><footer><div class="row"><button id="prev" aria-label="Sebelumnya">←</button><button id="next" aria-label="Berikutnya">→</button><button id="schedule">Rundown</button></div><button id="full">Layar penuh</button></footer></main><script>
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f8f4eb">
+  <meta name="description" content="Pastoral Cup 2026 Kelas 5–9, Sekolah Kristen Kanaan Kubu Raya. Rundown, Presenter, dan Form Penilaian Juri.">
+  <meta property="og:title" content="Pastoral Cup 2026 · Sekolah Kristen Kanaan Kubu Raya">
+  <meta property="og:description" content="Grow in Christ, Be a Blessing! · Selasa, 8 Desember 2026">
+  <meta property="og:image" content="https://gyspnk.github.io/pastoral-cup-2026/latihan-panggung.webp">
+  <title>Pastoral Cup 2026 · Kelas 5–9</title>
+  <link rel="stylesheet" href="school-program.css">
+</head>
+<body>
+<main>
+  <header class="masthead">
+    <a href="./">Sekolah Kristen Kanaan Kubu Raya</a>
+    <span>Pastoral Cup 2026 · Kelas 5–9</span>
+  </header>
+  <section id="page"></section>
+  <footer class="presenter-controls" hidden>
+    <div class="row">
+      <button id="prev" aria-label="Sebelumnya">←</button>
+      <span id="slidePosition" aria-label="Posisi slide"></span>
+      <button id="next" aria-label="Berikutnya">→</button>
+      <button id="schedule">Rundown</button>
+    </div>
+    <button id="full">Layar penuh</button>
+  </footer>
+<script>
 const events=[
 ['06.45–07.00','Kehadiran dan persiapan','Peserta berkumpul di Aula Lantai 3 Gedung SD. Periksa kehadiran dan daftar peserta setiap cabang.'],
 ['07.00–07.30','Renungan pagi dan pengarahan','Berakar, Bertumbuh, Berbuah','Mari membuka hari dengan renungan dan doa. Siapkan diri untuk belajar, mendukung teman, dan menjadi berkat melalui talenta kita.'],
@@ -67,14 +45,60 @@ try{const d=JSON.parse(localStorage.getItem(key));if(Array.isArray(d)&&d.length=
 function save(){try{localStorage.setItem(key,JSON.stringify(data))}catch{alert('Browser tidak dapat menyimpan hasil. Salin rekap sebelum menutup halaman.')}}
 function go(i){if(busy)return;slide=Math.max(-2,Math.min(9,i));render()}
 function render(){page.className=slide===-2?'cover':slide===-1?'program':slide===2?'draw':slide===9?'awards':'session';page.dataset.slide=slide;prev.disabled=slide===-2||busy;next.disabled=slide===9||busy;schedule.disabled=busy;
-if(slide===-2){page.innerHTML='<div class="hero"><div class="hero-art" aria-hidden="true"><i></i><i></i><i></i><b>✦</b><b>✧</b><b>✦</b></div><div class="hero-copy"><small>SELASA · 8 DESEMBER 2026</small><h1>Pastoral<br>Cup <em>2026</em></h1><p class="hero-tagline">Grow in Christ,<br>Be a Blessing!</p><p class="theme">Berakar · Bertumbuh · Berbuah</p><p class="hero-venue">Aula Lantai 3 Gedung SD <span>07.00–12.00 WIB</span></p></div></div>';return}
-if(slide===-1){page.innerHTML='<small>SELASA · 8 DESEMBER 2026</small><h2>Rundown acara</h2><div id="agenda"></div>';events.forEach((e,i)=>{let b=document.createElement('button');b.innerHTML='<small>'+e[0]+' WIB</small>'+e[1];b.onclick=()=>go(i);agenda.append(b)});return}
-const e=events[slide];page.innerHTML='<small>'+e[0]+' WIB</small><h2>'+e[1]+'</h2>';
-if(slide!==2){page.innerHTML+='<p class="lead">'+e[2]+'</p>'+(e[3]?'<p class="slide-note">'+e[3]+'</p>':'');let j=[3,4,6,7].indexOf(slide);if(j>=0&&data[j].draw.length){const list=document.createElement('ol');for(const n of data[j].draw){const li=document.createElement('li');li.textContent=n;list.append(li)}const caption=document.createElement('h3');caption.textContent=j===3?'Nomor posisi peserta':'Urutan tampil';page.append(caption,list)}return}
+  el('slidePosition').textContent = (slide + 3) + ' / ' + (events.length + 2);
+  if (slide === -2) {
+    page.innerHTML = `<div class="hero">
+      <div class="hero-copy">
+        <h1>Pastoral <span>Cup 2026</span></h1>
+        <p class="hero-tagline">Grow in Christ, Be a Blessing!</p>
+        <p class="theme">Berakar · Bertumbuh · Berbuah</p>
+      </div>
+      <figure class="hero-art">
+        <img src="latihan-panggung.webp" alt="Ilustrasi siswa berlatih bernyanyi dan bermain musik di panggung sekolah" fetchpriority="high">
+      </figure>
+    </div>
+    <dl class="event-details">
+      <div><dt>Tanggal</dt><dd>Selasa, 8 Desember 2026</dd></div>
+      <div><dt>Waktu</dt><dd>07.00–12.00 WIB</dd></div>
+      <div><dt>Tempat</dt><dd>Aula Lantai 3 Gedung SD</dd></div>
+    </dl>`;
+    return;
+  }
+  if (slide === -1) {
+    page.innerHTML = '<p class="slide-time">Selasa, 8 Desember 2026</p><h2>Rundown acara</h2><div id="agenda"></div>';
+    events.forEach((event, index) => {
+      const button = document.createElement('button');
+      button.innerHTML = '<small>' + event[0] + ' WIB</small><span>' + event[1] + '</span>';
+      button.onclick = () => go(index);
+      el('agenda').append(button);
+    });
+    return;
+  }
+  const event = events[slide];
+  const title = '<p class="slide-time">' + event[0] + ' WIB</p><h2>' + event[1] + '</h2>';
+  if (slide !== 2) {
+    page.innerHTML = `<div class="session-content"><div class="session-copy">${title}
+      <p class="lead">${event[2]}</p>${event[3] ? '<p class="slide-note">' + event[3] + '</p>' : ''}
+      </div><figure class="session-art"><img src="perlengkapan-panggung.webp" alt=""></figure></div>`;
+    const categoryIndex = [3, 4, 6, 7].indexOf(slide);
+    if (categoryIndex >= 0 && data[categoryIndex].draw.length) {
+      const list = document.createElement('ol');
+      for (const name of data[categoryIndex].draw) {
+        const item = document.createElement('li');
+        item.textContent = name;
+        list.append(item);
+      }
+      const caption = document.createElement('h3');
+      caption.textContent = categoryIndex === 3 ? 'Nomor posisi peserta' : 'Urutan tampil';
+      page.querySelector('.session-copy').append(caption, list);
+    }
+    return;
+  }
+  page.innerHTML = title;
 page.innerHTML+='<div class="stage"><div class="dial"><canvas id="wheel" width="720" height="720"></canvas></div><div><select id="category" aria-label="Cabang lomba"></select><details id="setup"><summary>Daftar peserta atau tim</summary><label for="names">Satu nama per baris. Tambahkan kelas untuk membedakan nama yang sama.</label><textarea id="names"></textarea><button id="apply">Simpan daftar</button></details><p id="result" aria-live="polite"></p><button class="primary" id="spin">Putar roda</button><details><summary id="count"></summary><ol id="history"></ol></details><button id="copy">Salin rekap semua cabang</button></div></div>';
 cats.forEach((c,i)=>category.add(new Option(c,i)));category.value=cat;category.onchange=()=>{cat=Number(category.value);angle=0;render()};let d=data[cat];names.value=d.names.join('\n');setup.open=!d.names.length;apply.onclick=()=>{const a=names.value.split(/\n/).map(n=>n.trim()).filter(Boolean);if(new Set(a).size!==a.length)return alert('Ada nama yang sama. Tambahkan kelas atau penanda peserta.');if(JSON.stringify(a)===JSON.stringify(d.names)){setup.open=false;return}if(d.draw.length&&!confirm('Ganti daftar dan hapus hasil undian untuk cabang ini?'))return;data[cat]={names:a,draw:[]};save();angle=0;render()};spin.onclick=start;copy.onclick=async()=>{const t=cats.map((c,i)=>c+'\n'+data[i].draw.map((n,j)=>(j+1)+'. '+n).join('\n')).join('\n\n');try{await navigator.clipboard.writeText(t);copy.textContent='Rekap tersalin'}catch{prompt('Salin rekap berikut',t)}};update()}
 function left(){return data[cat].names.filter(n=>!data[cat].draw.includes(n))}
-function paint(a,rot){const ctx=wheel.getContext('2d'),num=a.length||1,step=2*Math.PI/num;ctx.clearRect(0,0,720,720);ctx.save();ctx.translate(360,360);ctx.rotate(rot-Math.PI/2);for(let i=0;i<num;i++){ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,344,i*step,(i+1)*step);ctx.closePath();ctx.fillStyle=['#13675a','#e7c783','#4e9980','#f1deb4'][i%4];ctx.fill();ctx.strokeStyle='#183f36';ctx.lineWidth=2;ctx.stroke();ctx.save();ctx.rotate((i+.5)*step);ctx.fillStyle=i%2?'#143d35':'#fffbea';ctx.font='bold '+Math.max(12,Math.min(29,650/num))+'px system-ui';ctx.textAlign='right';let s=a[i]||'Pastoral Cup';ctx.fillText(s.length>24?s.slice(0,22)+'…':s,320,7,235);ctx.restore()}ctx.restore();ctx.beginPath();ctx.arc(360,360,47,0,7);ctx.fillStyle='#113d33';ctx.fill();ctx.fillStyle='#ffdf91';ctx.textAlign='center';ctx.font='bold 24px Georgia';ctx.fillText('PC',360,368)}
+function paint(a,rot){const ctx=wheel.getContext('2d'),num=a.length||1,step=2*Math.PI/num;ctx.clearRect(0,0,720,720);ctx.save();ctx.translate(360,360);ctx.rotate(rot-Math.PI/2);for(let i=0;i<num;i++){ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,344,i*step,(i+1)*step);ctx.closePath();ctx.fillStyle=['#28564a','#edbd68','#994731','#efe5c9'][i%4];ctx.fill();ctx.strokeStyle='#183f36';ctx.lineWidth=2;ctx.stroke();ctx.save();ctx.rotate((i+.5)*step);ctx.fillStyle=i%2?'#143d35':'#fffbea';ctx.font='bold '+Math.max(12,Math.min(29,650/num))+'px system-ui';ctx.textAlign='right';let s=a[i]||'Pastoral Cup';ctx.fillText(s.length>24?s.slice(0,22)+'…':s,320,7,235);ctx.restore()}ctx.restore();ctx.beginPath();ctx.arc(360,360,47,0,7);ctx.fillStyle='#113d33';ctx.fill();ctx.fillStyle='#ffdf91';ctx.textAlign='center';ctx.font='bold 24px Georgia';ctx.fillText('PC',360,368)}
 function update(){const d=data[cat],a=left(),label=cat===3?'Posisi':'Urutan tampil';result.textContent=d.draw.length?label+' '+d.draw.length+' · '+d.draw.at(-1):'Siap menentukan '+label.toLowerCase();count.textContent='Hasil undian ('+d.draw.length+'/'+d.names.length+')';history.replaceChildren();for(const n of d.draw){let li=document.createElement('li');li.textContent=n;history.append(li)}spin.disabled=!a.length;spin.textContent=a.length?'Putar untuk nomor '+(d.draw.length+1):d.names.length?'Undian selesai':'Isi daftar dahulu';paint(a,angle)}
 function start(){const a=left();if(busy||!a.length)return;busy=true;setup.open=false;for(const b of [category,apply,spin,prev,next,schedule])b.disabled=true;const i=Math.floor(Math.random()*a.length),turn=2*Math.PI,target=turn*(5+(1-(i+.5)/a.length)),t=performance.now(),duration=matchMedia('(prefers-reduced-motion: reduce)').matches?80:2800;function frame(now){const p=Math.min(1,(now-t)/duration);paint(a,target*(1-(1-p)**4));if(p<1)return requestAnimationFrame(frame);data[cat].draw.push(a[i]);save();busy=false;angle=0;update();paint(a,target);category.disabled=apply.disabled=prev.disabled=next.disabled=schedule.disabled=false}requestAnimationFrame(frame)}
 prev.onclick=()=>go(slide-1);next.onclick=()=>go(slide+1);schedule.onclick=()=>go(-1);full.onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{alert('Gunakan mode layar penuh pada menu browser.')}};onkeydown=e=>{if(!presenterMode||['TEXTAREA','SELECT','INPUT'].includes(e.target.tagName))return;if(e.key==='ArrowRight')go(slide+1);if(e.key==='ArrowLeft')go(slide-1)};
@@ -305,16 +329,19 @@ function judgeView() {
   document.body.classList.add('judging');
   page.className = '';
   document.querySelector('footer').hidden = true;
-  page.innerHTML = `<small>PASTORAL CUP 2026 · KELAS 5–9</small><h1>Form penilaian</h1>
-  <div class="judge-card">
-    <form id="judgeLogin" class="row" hidden>
-      <label for="judgeCode">Kode akses juri</label>
-      <input id="judgeCode" type="password" autocomplete="off" maxlength="64" required>
-      <button id="judgeSubmit" type="submit" class="primary">Masuk</button>
-    </form>
-    <div class="row"><button id="demoForm">Coba form</button><button id="judgeLogout" hidden>Keluar</button></div>
-    <p id="syncStatus" role="status"></p><p><a href="?">Menu utama</a></p>
-    <p>Setelah masuk dengan kode dari panitia, pilih nomor juri Anda.</p>
+  page.innerHTML = `<div class="judge-overview">
+    <div>
+      <h1 class="judge-title">Form penilaian</h1>
+      <p class="judge-help">Masuk dengan kode dari panitia, lalu pilih nomor juri Anda.</p>
+      <form id="judgeLogin" hidden>
+        <label for="judgeCode">Kode akses juri</label>
+        <input id="judgeCode" type="password" autocomplete="off" maxlength="64" required>
+        <button id="judgeSubmit" type="submit" class="primary">Masuk</button>
+      </form>
+      <p id="syncStatus" role="status"></p>
+      <div class="judge-actions"><button id="demoForm">Coba form</button><button id="judgeLogout" hidden>Keluar</button><a href="./">Menu utama</a></div>
+    </div>
+    <figure class="judge-art"><img src="perlengkapan-panggung.webp" alt=""></figure>
   </div>
   <div id="judgeFields" class="judge-card" hidden>
     <div class="judge-grid">
@@ -368,8 +395,6 @@ function homeView() {
   render();
   page.classList.add('landing');
   const copy = page.querySelector('.hero-copy');
-  const h1 = copy.querySelector('h1');
-  h1.innerHTML = 'Pastoral Cup <em>2026</em>';
   const menu = document.createElement('nav');
   menu.className = 'entry-menu';
   menu.setAttribute('aria-label', 'Pilih tampilan');
@@ -377,6 +402,10 @@ function homeView() {
     const link = document.createElement('a');
     link.href = '?mode=' + route;
     link.textContent = label;
+    const arrow = document.createElement('span');
+    arrow.setAttribute('aria-hidden', 'true');
+    arrow.textContent = '→';
+    link.append(arrow);
     menu.append(link);
   }
   copy.append(menu);
@@ -385,6 +414,8 @@ function homeView() {
 if (judgingMode) {
   judgeView();
 } else if (presenterMode) {
+  document.body.classList.add('presenting');
+  document.querySelector('footer').hidden = false;
   render();
   const nav = document.querySelector('footer .row');
   const drawLink = document.createElement('button');
@@ -408,4 +439,7 @@ if (judgingMode) {
 } else {
   homeView();
 }
-</script></main></html>
+</script>
+</main>
+</body>
+</html>
