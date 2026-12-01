@@ -25,7 +25,7 @@
       <button id="next" aria-label="Berikutnya">→</button>
       <button id="schedule">Rundown</button>
     </div>
-    <button id="full">Layar penuh</button>
+    <button id="full" aria-pressed="false">Layar penuh</button>
   </footer>
 <script>
 const events=[
@@ -66,11 +66,13 @@ function render(){page.className=slide===-2?'cover':slide===-1?'program':slide==
   }
   if (slide === -1) {
     page.innerHTML = '<p class="slide-time">Selasa, 8 Desember 2026</p><h2>Rundown acara</h2><div id="agenda"></div>';
+    const agenda = el('agenda');
+    agenda.style.setProperty('--agenda-rows', Math.ceil(events.length / 2));
     events.forEach((event, index) => {
       const button = document.createElement('button');
       button.innerHTML = '<small>' + event[0] + ' WIB</small><span>' + event[1] + '</span>';
       button.onclick = () => go(index);
-      el('agenda').append(button);
+      agenda.append(button);
     });
     return;
   }
@@ -96,12 +98,39 @@ function render(){page.className=slide===-2?'cover':slide===-1?'program':slide==
   }
   page.innerHTML = title;
 page.innerHTML+='<div class="stage"><div class="dial"><canvas id="wheel" width="720" height="720"></canvas></div><div><select id="category" aria-label="Cabang lomba"></select><details id="setup"><summary>Daftar peserta atau tim</summary><label for="names">Satu nama per baris. Tambahkan kelas untuk membedakan nama yang sama.</label><textarea id="names"></textarea><button id="apply">Simpan daftar</button></details><p id="result" aria-live="polite"></p><button class="primary" id="spin">Putar roda</button><details><summary id="count"></summary><ol id="history"></ol></details><button id="copy">Salin rekap semua cabang</button></div></div>';
+const category=el('category'),setup=el('setup'),names=el('names'),apply=el('apply'),spin=el('spin'),copy=el('copy');
 cats.forEach((c,i)=>category.add(new Option(c,i)));category.value=cat;category.onchange=()=>{cat=Number(category.value);angle=0;render()};let d=data[cat];names.value=d.names.join('\n');setup.open=!d.names.length;apply.onclick=()=>{const a=names.value.split(/\n/).map(n=>n.trim()).filter(Boolean);if(new Set(a).size!==a.length)return alert('Ada nama yang sama. Tambahkan kelas atau penanda peserta.');if(JSON.stringify(a)===JSON.stringify(d.names)){setup.open=false;return}if(d.draw.length&&!confirm('Ganti daftar dan hapus hasil undian untuk cabang ini?'))return;data[cat]={names:a,draw:[]};save();angle=0;render()};spin.onclick=start;copy.onclick=async()=>{const t=cats.map((c,i)=>c+'\n'+data[i].draw.map((n,j)=>(j+1)+'. '+n).join('\n')).join('\n\n');try{await navigator.clipboard.writeText(t);copy.textContent='Rekap tersalin'}catch{prompt('Salin rekap berikut',t)}};update()}
 function left(){return data[cat].names.filter(n=>!data[cat].draw.includes(n))}
-function paint(a,rot){const ctx=wheel.getContext('2d'),num=a.length||1,step=2*Math.PI/num;ctx.clearRect(0,0,720,720);ctx.save();ctx.translate(360,360);ctx.rotate(rot-Math.PI/2);for(let i=0;i<num;i++){ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,344,i*step,(i+1)*step);ctx.closePath();ctx.fillStyle=['#28564a','#edbd68','#994731','#efe5c9'][i%4];ctx.fill();ctx.strokeStyle='#183f36';ctx.lineWidth=2;ctx.stroke();ctx.save();ctx.rotate((i+.5)*step);ctx.fillStyle=i%2?'#143d35':'#fffbea';ctx.font='bold '+Math.max(12,Math.min(29,650/num))+'px system-ui';ctx.textAlign='right';let s=a[i]||'Pastoral Cup';ctx.fillText(s.length>24?s.slice(0,22)+'…':s,320,7,235);ctx.restore()}ctx.restore();ctx.beginPath();ctx.arc(360,360,47,0,7);ctx.fillStyle='#113d33';ctx.fill();ctx.fillStyle='#ffdf91';ctx.textAlign='center';ctx.font='bold 24px Georgia';ctx.fillText('PC',360,368)}
-function update(){const d=data[cat],a=left(),label=cat===3?'Posisi':'Urutan tampil';result.textContent=d.draw.length?label+' '+d.draw.length+' · '+d.draw.at(-1):'Siap menentukan '+label.toLowerCase();count.textContent='Hasil undian ('+d.draw.length+'/'+d.names.length+')';history.replaceChildren();for(const n of d.draw){let li=document.createElement('li');li.textContent=n;history.append(li)}spin.disabled=!a.length;spin.textContent=a.length?'Putar untuk nomor '+(d.draw.length+1):d.names.length?'Undian selesai':'Isi daftar dahulu';paint(a,angle)}
-function start(){const a=left();if(busy||!a.length)return;busy=true;setup.open=false;for(const b of [category,apply,spin,prev,next,schedule])b.disabled=true;const i=Math.floor(Math.random()*a.length),turn=2*Math.PI,target=turn*(5+(1-(i+.5)/a.length)),t=performance.now(),duration=matchMedia('(prefers-reduced-motion: reduce)').matches?80:2800;function frame(now){const p=Math.min(1,(now-t)/duration);paint(a,target*(1-(1-p)**4));if(p<1)return requestAnimationFrame(frame);data[cat].draw.push(a[i]);save();busy=false;angle=0;update();paint(a,target);category.disabled=apply.disabled=prev.disabled=next.disabled=schedule.disabled=false}requestAnimationFrame(frame)}
-prev.onclick=()=>go(slide-1);next.onclick=()=>go(slide+1);schedule.onclick=()=>go(-1);full.onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{alert('Gunakan mode layar penuh pada menu browser.')}};onkeydown=e=>{if(!presenterMode||['TEXTAREA','SELECT','INPUT'].includes(e.target.tagName))return;if(e.key==='ArrowRight')go(slide+1);if(e.key==='ArrowLeft')go(slide-1)};
+function paint(a,rot){const ctx=el('wheel').getContext('2d'),num=a.length||1,step=2*Math.PI/num;ctx.clearRect(0,0,720,720);ctx.save();ctx.translate(360,360);ctx.rotate(rot-Math.PI/2);for(let i=0;i<num;i++){ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,344,i*step,(i+1)*step);ctx.closePath();ctx.fillStyle=['#28564a','#edbd68','#994731','#efe5c9'][i%4];ctx.fill();ctx.strokeStyle='#183f36';ctx.lineWidth=2;ctx.stroke();ctx.save();ctx.rotate((i+.5)*step);ctx.fillStyle=i%2?'#143d35':'#fffbea';ctx.font='bold '+Math.max(12,Math.min(29,650/num))+'px system-ui';ctx.textAlign='right';let s=a[i]||'Pastoral Cup';ctx.fillText(s.length>24?s.slice(0,22)+'…':s,320,7,235);ctx.restore()}ctx.restore();ctx.beginPath();ctx.arc(360,360,47,0,7);ctx.fillStyle='#113d33';ctx.fill();ctx.fillStyle='#ffdf91';ctx.textAlign='center';ctx.font='bold 24px Georgia';ctx.fillText('PC',360,368)}
+function update(){const result=el('result'),count=el('count'),history=el('history'),spin=el('spin');const d=data[cat],a=left(),label=cat===3?'Posisi':'Urutan tampil';result.textContent=d.draw.length?label+' '+d.draw.length+' · '+d.draw.at(-1):'Siap menentukan '+label.toLowerCase();count.textContent='Hasil undian ('+d.draw.length+'/'+d.names.length+')';history.replaceChildren();for(const n of d.draw){let li=document.createElement('li');li.textContent=n;history.append(li)}spin.disabled=!a.length;spin.textContent=a.length?'Putar untuk nomor '+(d.draw.length+1):d.names.length?'Undian selesai':'Isi daftar dahulu';paint(a,angle)}
+function start(){const category=el('category'),setup=el('setup'),apply=el('apply'),spin=el('spin');const a=left();if(busy||!a.length)return;busy=true;setup.open=false;for(const b of [category,apply,spin,prev,next,schedule])b.disabled=true;const i=Math.floor(Math.random()*a.length),turn=2*Math.PI,target=turn*(5+(1-(i+.5)/a.length)),t=performance.now(),duration=matchMedia('(prefers-reduced-motion: reduce)').matches?80:2800;function frame(now){const p=Math.min(1,(now-t)/duration);paint(a,target*(1-(1-p)**4));if(p<1)return requestAnimationFrame(frame);data[cat].draw.push(a[i]);save();busy=false;angle=0;update();paint(a,target);category.disabled=apply.disabled=prev.disabled=next.disabled=schedule.disabled=false}requestAnimationFrame(frame)}
+prev.onclick=()=>go(slide-1);next.onclick=()=>go(slide+1);schedule.onclick=()=>go(-1);function showStage(enabled) {
+  document.body.classList.toggle('stage-view', enabled);
+  full.setAttribute('aria-pressed', String(enabled));
+  full.textContent = enabled ? 'Keluar layar penuh' : 'Layar penuh';
+}
+full.onclick = async () => {
+  if (document.fullscreenElement) {
+    await document.exitFullscreen();
+    return;
+  }
+  if (document.body.classList.contains('stage-view')) {
+    showStage(false);
+    return;
+  }
+  try {
+    await document.documentElement.requestFullscreen();
+  } catch {
+    showStage(true);
+  }
+};
+document.addEventListener('fullscreenchange', () => showStage(Boolean(document.fullscreenElement)));
+document.addEventListener('keydown', event => {
+  if (!presenterMode || ['TEXTAREA','SELECT','INPUT'].includes(event.target.tagName)) return;
+  if (event.key === 'ArrowRight') go(slide + 1);
+  if (event.key === 'ArrowLeft') go(slide - 1);
+  if (event.key === 'Escape' && !document.fullscreenElement) showStage(false);
+});
 
 const mode = new URLSearchParams(location.search).get('mode');
 const judgingMode = mode === 'juri';
@@ -429,7 +458,8 @@ if (judgingMode) {
   homeLink.textContent = 'Menu utama';
   nav.prepend(homeLink);
   const judgeLink = document.createElement('a');
-  judgeLink.textContent = 'Form juri ↗';
+  judgeLink.textContent = 'Form juri';
+  judgeLink.setAttribute('aria-label', 'Form juri, buka di tab baru');
   const judgeUrl = new URL(location.href);
   judgeUrl.searchParams.set('mode', 'juri');
   judgeLink.href = judgeUrl;

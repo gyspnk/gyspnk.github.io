@@ -84,7 +84,7 @@ body.presenting .event-details { margin-top: clamp(20px, 4vh, 44px); }
 .slide-time { color: var(--accent); font-size: clamp(.88rem, 1.5vw, 1.4rem); font-weight: 750; }
 #page h2 { font-size: clamp(2.8rem, 7.4vw, 8rem); letter-spacing: -.06em; line-height: .94; margin-top: 9px; }
 .program h2, .draw h2 { font-size: clamp(2.6rem, 5.8vw, 5.8rem) !important; }
-#agenda { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(18px, 5vw, 72px); margin-top: 25px; }
+#agenda { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(var(--agenda-rows, 5), auto); grid-auto-flow: column; column-gap: clamp(18px, 5vw, 72px); margin-top: 25px; }
 #agenda button {
   text-align: left;
   display: grid;
@@ -136,6 +136,8 @@ body.presenting .event-details { margin-top: clamp(20px, 4vh, 44px); }
 .presenter-controls a { padding: 5px; }
 #slidePosition { min-width: 48px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
 :fullscreen { overflow: auto; background: var(--paper); }
+.stage-view .masthead, .stage-view .presenter-controls a { display: none; }
+body.stage-view #page { min-height: calc(100vh - 68px); }
 
 .judging main { max-width: 1080px; }
 .judging #page { padding: clamp(30px, 7vh, 72px) 0 40px; }
@@ -175,7 +177,7 @@ input:invalid:not(:placeholder-shown):focus { border-color: var(--accent); }
   .entry-menu { margin-top: 18px; }
   .event-details { grid-template-columns: 1fr; gap: 8px; }
   .event-details > div { display: grid; grid-template-columns: 64px 1fr; align-items: baseline; }
-  #agenda { grid-template-columns: 1fr; margin-top: 14px; }
+  #agenda { grid-template-columns: 1fr; grid-template-rows: none; grid-auto-flow: row; margin-top: 14px; }
   .stage { grid-template-columns: 1fr; }
   .dial { width: min(100%, 300px); }
   .session-art { margin-top: 0; max-width: 340px; }
