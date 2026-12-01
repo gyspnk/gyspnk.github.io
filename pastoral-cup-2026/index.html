@@ -9,7 +9,7 @@
   <meta property="og:description" content="Grow in Christ, Be a Blessing! · Selasa, 8 Desember 2026">
   <meta property="og:image" content="https://gyspnk.github.io/pastoral-cup-2026/latihan-panggung.webp">
   <title>Pastoral Cup 2026 · Kelas 5–9</title>
-  <link rel="stylesheet" href="school-program.css?v=4">
+  <link rel="stylesheet" href="school-program.css?v=5">
 </head>
 <body>
 <main>
@@ -27,17 +27,22 @@
     <button id="full" aria-pressed="false">Layar penuh</button>
   </footer>
 <script>
+const artsTiming = [
+  'Maksimal 4 menit 30 detik · Transisi 30 detik',
+  'Maksimal 6 menit · Transisi 30 detik',
+  'Maksimal 5 menit · Transisi 1 menit'
+];
 const events=[
 ['06.45–07.00','Kehadiran dan persiapan','Peserta berkumpul di Aula Lantai 3 Gedung SD. Periksa kehadiran dan daftar peserta setiap cabang.'],
 ['07.00–07.30','Renungan pagi dan pengarahan','Berakar, Bertumbuh, Berbuah','Mari membuka hari dengan renungan dan doa. Siapkan diri untuk belajar, mendukung teman, dan menjadi berkat melalui talenta kita.'],
 ['07.30–08.00','Undian urutan semua lomba',''],
-['08.00–08.50','Vokal solo','Satu suara, satu lagu rohani.','Durasi tampil maksimal 3 menit 40 detik. Transisi 30 detik. Timer dimulai sejak nada pertama.'],
-['08.50–09.30','Dance beregu','Tunjukkan pertumbuhan iman melalui gerak dan kekompakan.','Durasi tampil maksimal 3 menit 30 detik. Transisi 30 detik. Timer dimulai sejak musik atau gerakan pertama.'],
+['08.00–08.50','Vokal solo',artsTiming[0],'Timer dimulai sejak nada pertama.'],
+['08.50–09.30','Dance beregu',artsTiming[1],'Timer dimulai sejak musik atau gerakan pertama.'],
 ['09.30–09.40','Istirahat','Sesi berikutnya dimulai pukul 09.40 WIB. Peserta vokal grup bersiap di area tunggu.'],
-['09.40–10.10','Vokal grup rohani','Padukan suara dalam satu lagu rohani Indonesia atau Inggris.','Durasi tampil maksimal 5 menit. Transisi 1 menit.'],
+['09.40–10.10','Vokal grup rohani',artsTiming[2]],
 ['10.10–11.00','Ranking 1 Alkitab','Semua peserta mulai bersama. Pilih A, B, atau C dan angkat jawaban serentak saat aba-aba.','10.10 Arahan dan contoh · 10.15 Eliminasi · 10.45 Penentu atau verifikasi · 10.55 Waktu cadangan'],
-['11.00–11.30','Verifikasi hasil dan persiapan hadiah','Juri dan panitia memeriksa hasil setiap cabang.','Untuk Juara Umum, ambil poin tertinggi kelas pada tiap cabang lalu jumlahkan keempatnya. Peringkat 1 / 2 / 3 / 4 dan seterusnya memperoleh 100 / 75 / 50 / 25 poin.'],
-['11.30–12.00','Pengumuman juara','Apresiasi untuk para juara cabang dan Juara Umum kelas 5–9.','Terima kasih sudah berani tampil, bermain sportif, dan mendukung teman-teman.']];
+['11.00–11.30','Verifikasi hasil dan persiapan hadiah','Periksa kelengkapan nilai tiga juri untuk lomba seni dan selesaikan seri sebelum mengesahkan hasil.','Untuk Juara Umum, peringkat 1 / 2 / 3 / 4 dan seterusnya bernilai 100 / 75 / 50 / 25. Jumlahkan satu poin tertinggi tiap kelas dari setiap cabang.'],
+['11.30–12.00','Pengumuman juara lomba dan Juara Umum','']];
 const cats=['Vokal solo','Dance beregu','Vokal grup rohani','Ranking 1 Alkitab'],key='pastoral-cup-2026-k5-9-v1',el=id=>document.getElementById(id);
 let data=cats.map(()=>({names:[],draw:[]})),slide=-2,cat=0,busy=false,angle=0;
 try{const d=JSON.parse(localStorage.getItem(key));if(Array.isArray(d)&&d.length===4&&d.every(x=>Array.isArray(x.names)&&Array.isArray(x.draw)))data=d}catch{}
@@ -73,13 +78,18 @@ function render(){page.className=slide===-2?'cover':slide===-1?'program':slide==
       button.onclick = () => go(index);
       agenda.append(button);
     });
+    const rules = document.createElement('a');
+    rules.className = 'program-rules';
+    rules.href = '?mode=panduan';
+    rules.textContent = 'Ketentuan lomba';
+    page.append(rules);
     return;
   }
   const event = events[slide];
   const title = '<p class="slide-time">' + event[0] + ' WIB</p><h2>' + event[1] + '</h2>';
   if (slide !== 2) {
     page.innerHTML = `<div class="session-content"><div class="session-copy">${title}
-      <p class="lead">${event[2]}</p>${event[3] ? '<p class="slide-note">' + event[3] + '</p>' : ''}
+      ${event[2] ? '<p class="lead">' + event[2] + '</p>' : ''}${event[3] ? '<p class="slide-note">' + event[3] + '</p>' : ''}
       </div><figure class="session-art"><img src="perlengkapan-panggung.webp" alt=""></figure></div>`;
     const categoryIndex = [3, 4, 6, 7].indexOf(slide);
     if (categoryIndex >= 0 && data[categoryIndex].draw.length) {
@@ -141,6 +151,7 @@ const rubrics = [
   ['Teknik gerak dan irama', 'Kekompakan', 'Koreografi dan pesan tema', 'Ekspresi dan panggung'],
   ['Nada dan harmoni', 'Kekompakan dan aransemen', 'Penghayatan dan artikulasi', 'Sikap dan kesiapan']
 ];
+const artsTieRule = 'Jika seri, bandingkan rata-rata C1, C2, C3, lalu C4. Jika masih seri, ketua juri dan pelaksana menetapkan keputusan tertulis.';
 const query = new URLSearchParams(location.search);
 let accessCode = '', rows = [], timeout, pulling = false;
 let sampleMode = false, sampleScores = {}, sheetAuthorized = false;
@@ -293,14 +304,19 @@ function refreshScoreTotal(row) {
   const panel = el('finalScore');
   panel.textContent = typeof row.cells[17] === 'number' ? 'Rata-rata tiga juri ' + row.cells[17].toFixed(2) : '';
 }
+function participantDrawNumber(cells) {
+  const value = cells[18]; // Penilaian column S
+  return Number.isSafeInteger(value) && value > 0 ? value : Infinity;
+}
 function populateParticipants() {
   const select = el('judgeParticipant');
   const category = Number(el('judgeCategory').value);
-  const participants = rows.filter(row => row.cells[0] === cats[category]);
+  const participants = rows.filter(row => row.cells[0] === cats[category])
+    .sort((a, b) => participantDrawNumber(a.cells) - participantDrawNumber(b.cells));
   const options = participants.map(({index, cells}) => {
     const [, name, className] = cells;
-    const drawNumber = cells[18]; // Penilaian column S
-    const prefix = Number.isSafeInteger(drawNumber) && drawNumber > 0 ? 'No. ' + drawNumber + ' · ' : '';
+    const drawNumber = participantDrawNumber(cells);
+    const prefix = Number.isFinite(drawNumber) ? 'No. ' + drawNumber + ' · ' : '';
     return {index: String(index), label: prefix + name + (className ? ' · Kelas ' + className : '')};
   });
   const previous = select.value;
@@ -313,6 +329,9 @@ function populateParticipants() {
     select.dataset.signature = signature;
   }
   el('judgeRole').parentElement.hidden = category === 3;
+  el('judgeHelp').textContent = category === 3
+    ? 'Catat soal pertama saat gugur. Kosongkan untuk peserta yang bertahan hingga akhir. Isi peringkat setelah hasil diverifikasi.'
+    : 'Tiga juri menilai tiap kriteria dengan skor 0–100. ' + artsTieRule;
   if (!el('scoreFields').contains(document.activeElement)) showScore();
 }
 function showScore(force = false) {
@@ -334,7 +353,7 @@ function showScore(force = false) {
     cols.forEach((column, i) => {
       const label = document.createElement('label');
       const caption = document.createElement('span');
-      caption.textContent = category === 3 ? ['Soal gugur', 'Peringkat akhir'][i] : rubrics[category][i] + ' · ' + weights[i] + '%';
+      caption.textContent = category === 3 ? ['Soal pertama saat gugur', 'Peringkat akhir'][i] : rubrics[category][i] + ' · ' + weights[i] + '%';
       const input = document.createElement('input');
       input.type = 'number';
       input.min = category === 3 ? '1' : '0';
@@ -366,7 +385,7 @@ function judgeView() {
   page.innerHTML = `<div class="judge-overview">
     <div>
       <h1 class="judge-title">Form penilaian</h1>
-      <p class="judge-help">Masuk dengan kode dari panitia, lalu pilih nomor juri Anda.</p>
+      <p class="judge-help">Masuk dengan kode dari panitia.</p>
       <form id="judgeLogin" hidden>
         <label for="judgeCode">Kode akses juri</label>
         <input id="judgeCode" type="password" autocomplete="off" maxlength="64" required>
@@ -385,6 +404,7 @@ function judgeView() {
     </div>
     <div id="scoreFields" class="judge-grid"></div>
     <p id="scoreTotal"></p><p id="finalScore"></p>
+    <details class="judge-guide"><summary>Aturan penilaian</summary><p id="judgeHelp"></p></details>
   </div>`;
   el('judgeLogin').onsubmit = connect;
   el('judgeLogout').onclick = () => {
@@ -429,6 +449,54 @@ function judgeView() {
     if (!document.hidden && sheetAuthorized) { await pull(); await flush(); }
   });
 }
+function rulesView() {
+  page.className = 'rules';
+  page.innerHTML = `<h1>Ketentuan lomba</h1>
+    <p class="rules-intro">SD kelas 5–6 dan SMP kelas 7–9 bertanding dalam satu kategori.</p>
+    <details open>
+      <summary>Keikutsertaan</summary>
+      <ul>
+        <li>Setiap siswa mengikuti minimal satu lomba. Ranking 1 wajib bagi siswa yang belum ikut lomba lain dan opsional bagi yang sudah ikut.</li>
+        <li>Peserta solo boleh ikut vokal grup jika jadwal memungkinkan.</li>
+        <li>Peserta siap di area tunggu 10 menit sebelum sesi. Wakil peserta atau tim mengambil nomor undian. Nomor Ranking 1 menentukan posisi karena semua peserta mulai bersama.</li>
+      </ul>
+    </details>
+    ${cats.slice(0, 3).map((category, i) => `<details>
+      <summary>${category}</summary>
+      <p class="rules-time">${artsTiming[i]}</p>
+      ${[
+        '<p>Individu. Maksimal dua peserta per kelas dan sepuluh peserta keseluruhan. Timer dimulai sejak nada pertama.</p>',
+        '<p>Maksimal satu grup per kelas dan lima grup keseluruhan. Anggota harus sekelas.</p><p>Pilih musik rohani atau instrumental sesuai usia dan tema. Buat koreografi sendiri atau sebutkan sumber adaptasi. Gunakan kostum sopan dan properti aman. Api, benda tajam terbuka, cairan licin, dan akrobat berbahaya dilarang. Timer dimulai sejak musik atau gerakan pertama.</p>',
+        '<p>Satu grup per kelas, total lima grup. Anggota harus sekelas.</p>'
+      ][i]}
+      ${i !== 1 ? '<p>Bawakan satu lagu rohani Indonesia atau Inggris, dengan iringan tanpa vokal utama atau tanpa iringan. Serahkan judul, daftar peserta atau anggota, dan MP3 offline berkode sesuai tenggat pelaksana.</p>' : ''}
+      <ul>${rubrics[i].map((criterion, n) => '<li>' + criterion + ' · ' + weights[n] + '%</li>').join('')}</ul>
+    </details>`).join('')}
+    <details>
+      <summary>Penilaian lomba seni</summary>
+      <p>Tiga juri memberi skor 0–100 untuk setiap kriteria. Nilai akhir adalah rata-rata tiga nilai juri yang sudah diberi bobot. Hasil disahkan setelah semua nilai lengkap.</p>
+      <p>${artsTieRule}</p>
+      <p>Catat kelebihan waktu. Potongan nilai mengikuti ketentuan yang telah diumumkan.</p>
+    </details>
+    <details>
+      <summary>Ranking 1 Alkitab</summary>
+      <p>Lomba individu dengan eliminasi langsung. Bank berisi 35 soal A/B/C, termasuk lima soal cadangan, tentang tokoh PL/PB dan bacaan bertema iman, belajar, perubahan hidup, dan menjadi berkat.</p>
+      <ul>
+        <li>Soal 1–18 · Dasar atau mudah · 20 detik per soal</li>
+        <li>Soal 19–27 · Mudah · 30 detik per soal</li>
+        <li>Soal 28–30 · Sedang · 30 detik per soal</li>
+        <li>Soal cadangan 31–35 · 30 detik per soal</li>
+      </ul>
+      <p>Waktu mulai setelah soal dan semua opsi dibacakan. Tulis satu huruf atau isi jawaban, lalu angkat serentak saat aba-aba. Jawaban salah, kosong, terlambat, ganda, atau bertentangan menyebabkan gugur. Gawai, buku, catatan, dan bantuan penonton dilarang.</p>
+      <p>Peserta yang gugur lebih akhir mendapat peringkat lebih tinggi. Eliminasi berhenti saat tersisa satu peserta sebagai juara. Soal penentu hadiah hanya untuk peserta yang gugur pada soal yang sama. Jika seri tetap ada, tunggu keputusan dan berita acara.</p>
+    </details>
+    <details>
+      <summary>Juara Umum</summary>
+      <p>Peringkat 1, 2, 3, dan 4 ke bawah mendapat 100, 75, 50, dan 25 poin. Tiap kelas mengambil satu poin tertinggi per cabang dari hasil sah. Jumlahkan empat cabang setelah seluruh hasil diverifikasi.</p>
+      <p>Selesaikan seri podium sebelum menghitung poin. Jika total antarkelas seri, pelaksana menetapkan hasil dan mencatatnya dalam berita acara.</p>
+    </details>
+    <a class="program-rules" href="./">Menu utama</a>`;
+}
 function homeView() {
   const masthead = document.querySelector('.masthead');
   masthead.hidden = true;
@@ -441,7 +509,7 @@ function homeView() {
   const menu = document.createElement('nav');
   menu.className = 'entry-menu';
   menu.setAttribute('aria-label', 'Pilih tampilan');
-  for (const [label, route] of [['Presenter', 'presenter'], ['Form Penilaian', 'juri']]) {
+  for (const [label, route] of [['Presenter', 'presenter'], ['Form Penilaian', 'juri'], ['Ketentuan Lomba', 'panduan']]) {
     const link = document.createElement('a');
     link.href = '?mode=' + route;
     link.textContent = label;
@@ -451,6 +519,8 @@ function homeView() {
 }
 if (judgingMode) {
   judgeView();
+} else if (mode === 'panduan') {
+  rulesView();
 } else if (presenterMode) {
   document.body.classList.add('presenting');
   document.querySelector('footer').hidden = false;

@@ -75,8 +75,8 @@ button:disabled { opacity: .47; cursor: default; }
 button.primary { background: var(--ink); border-color: var(--ink); color: var(--white); }
 button.primary:hover { background: #28554b; }
 .entry-menu a { display: inline-flex; align-items: center; justify-content: center; min-height: 49px; padding-inline: 1em; border-color: transparent; color: var(--cover-ink); font-size: 1rem; }
-.entry-menu a:last-child { text-decoration: underline; }
-.entry-menu a:last-child:hover { color: var(--gold); }
+.entry-menu a:not(:first-child) { text-decoration: underline; }
+.entry-menu a:not(:first-child):hover { color: var(--gold); }
 .entry-menu a:first-child { background: var(--gold); border-color: var(--gold); color: #17342e; }
 .entry-menu a:first-child:hover { background: #ffce79; }
 .entry-menu a:focus-visible { outline-color: var(--cover-ink); }
@@ -108,6 +108,7 @@ body.presenting .hero { min-height: clamp(420px, 72vh, 780px); }
   font-size: clamp(.92rem, 1.55vw, 1.45rem);
 }
 #agenda small { font-size: .76em; white-space: nowrap; color: var(--accent); font-variant-numeric: tabular-nums; }
+.program-rules { display: inline-block; margin-top: 20px; font-weight: 680; }
 .session-content { display: grid; grid-template-columns: 1.56fr .74fr; align-items: start; gap: clamp(24px, 6vw, 94px); }
 .session-copy .lead { margin-top: 24px; font: clamp(1.35rem, 3.1vw, 3.45rem)/1.22 var(--reading); }
 .slide-note { margin-top: 17px; color: var(--muted); font-size: clamp(1rem, 1.85vw, 1.85rem); max-width: 43ch; }
@@ -169,6 +170,18 @@ input:invalid:not(:placeholder-shown):focus { border-color: var(--accent); }
 .judge-grid label span { font-size: .85rem; font-weight: 680; }
 #scoreFields:not(:empty) { grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--rule); margin-top: 21px; padding-top: 18px; }
 #scoreTotal, #finalScore { margin-top: 10px; font-weight: 690; }
+.judge-guide { margin-top: 16px; max-width: 66ch; }
+.judge-guide summary, .rules summary { cursor: pointer; font-weight: 680; }
+.judge-guide p { margin-top: 8px; }
+
+.rules { max-width: 780px; padding: clamp(28px, 6vh, 68px) 0 42px; }
+.rules h1 { font-size: clamp(2.8rem, 7vw, 6rem); letter-spacing: -.055em; line-height: 1; }
+.rules-intro { margin: 14px 0 25px; }
+.rules details { border-bottom: 1px solid var(--rule); padding-bottom: 8px; }
+.rules summary { padding: 10px 0 3px; font-size: 1.12rem; }
+.rules details p, .rules details ul { margin: 8px 0 8px 20px; }
+.rules details ul { padding-left: 1.25em; }
+.rules-time { font-weight: 680; color: var(--accent); }
 
 @keyframes arrive { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes picture-in { from { opacity: .35; clip-path: inset(2% 0 3% 0); } to { opacity: 1; clip-path: inset(0); } }
