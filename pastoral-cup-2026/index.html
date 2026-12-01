@@ -9,7 +9,7 @@
   <meta property="og:description" content="Grow in Christ, Be a Blessing! · Selasa, 8 Desember 2026">
   <meta property="og:image" content="https://gyspnk.github.io/pastoral-cup-2026/latihan-panggung.webp">
   <title>Pastoral Cup 2026 · Kelas 5–9</title>
-  <link rel="stylesheet" href="school-program.css?v=2">
+  <link rel="stylesheet" href="school-program.css?v=3">
 </head>
 <body>
 <main>
@@ -49,19 +49,21 @@ function render(){page.className=slide===-2?'cover':slide===-1?'program':slide==
   if (slide === -2) {
     page.innerHTML = `<div class="hero">
       <div class="hero-copy">
-        <h1>Pastoral <span>Cup 2026</span></h1>
-        <p class="hero-tagline">Grow in Christ, Be a Blessing!</p>
-        <p class="theme">Berakar · Bertumbuh · Berbuah</p>
+        <div class="hero-heading">
+          <p class="theme">Berakar · Bertumbuh · Berbuah</p>
+          <h1>Pastoral <span>Cup <time datetime="2026">2026</time></span></h1>
+          <p class="hero-tagline">Grow in Christ, Be a Blessing!</p>
+        </div>
+        <dl class="event-details">
+          <div><dt>Tanggal</dt><dd><time datetime="2026-12-08">Selasa, 8 Desember 2026</time></dd></div>
+          <div><dt>Waktu</dt><dd>07.00–12.00 WIB</dd></div>
+          <div><dt>Tempat</dt><dd>Aula Lantai 3 Gedung SD</dd></div>
+        </dl>
       </div>
       <figure class="hero-art">
-        <img src="latihan-panggung.webp" alt="Ilustrasi siswa berlatih bernyanyi dan bermain musik di panggung sekolah" fetchpriority="high">
+        <img src="latihan-panggung.webp" width="768" height="1024" alt="Ilustrasi siswa berlatih bernyanyi dan bermain musik di panggung sekolah" fetchpriority="high">
       </figure>
-    </div>
-    <dl class="event-details">
-      <div><dt>Tanggal</dt><dd>Selasa, 8 Desember 2026</dd></div>
-      <div><dt>Waktu</dt><dd>07.00–12.00 WIB</dd></div>
-      <div><dt>Tempat</dt><dd>Aula Lantai 3 Gedung SD</dd></div>
-    </dl>`;
+    </div>`;
     return;
   }
   if (slide === -1) {
@@ -431,13 +433,9 @@ function homeView() {
     const link = document.createElement('a');
     link.href = '?mode=' + route;
     link.textContent = label;
-    const arrow = document.createElement('span');
-    arrow.setAttribute('aria-hidden', 'true');
-    arrow.textContent = '→';
-    link.append(arrow);
     menu.append(link);
   }
-  copy.append(menu);
+  copy.querySelector('.event-details').before(menu);
   document.querySelector('footer').hidden = true;
 }
 if (judgingMode) {
