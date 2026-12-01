@@ -9,13 +9,12 @@
   <meta property="og:description" content="Grow in Christ, Be a Blessing! · Selasa, 8 Desember 2026">
   <meta property="og:image" content="https://gyspnk.github.io/pastoral-cup-2026/latihan-panggung.webp">
   <title>Pastoral Cup 2026 · Kelas 5–9</title>
-  <link rel="stylesheet" href="school-program.css?v=3">
+  <link rel="stylesheet" href="school-program.css?v=4">
 </head>
 <body>
 <main>
   <header class="masthead">
     <a href="./">Sekolah Kristen Kanaan Kubu Raya</a>
-    <span>Pastoral Cup 2026 · Kelas 5–9</span>
   </header>
   <section id="page"></section>
   <footer class="presenter-controls" hidden>
@@ -50,15 +49,13 @@ function render(){page.className=slide===-2?'cover':slide===-1?'program':slide==
     page.innerHTML = `<div class="hero">
       <div class="hero-copy">
         <div class="hero-heading">
-          <p class="theme">Berakar · Bertumbuh · Berbuah</p>
           <h1>Pastoral <span>Cup <time datetime="2026">2026</time></span></h1>
           <p class="hero-tagline">Grow in Christ, Be a Blessing!</p>
         </div>
-        <dl class="event-details">
-          <div><dt>Tanggal</dt><dd><time datetime="2026-12-08">Selasa, 8 Desember 2026</time></dd></div>
-          <div><dt>Waktu</dt><dd>07.00–12.00 WIB</dd></div>
-          <div><dt>Tempat</dt><dd>Aula Lantai 3 Gedung SD</dd></div>
-        </dl>
+        <div class="event-details">
+          <p><time datetime="2026-12-08">8 Desember 2026</time><span>07.00–12.00 WIB</span></p>
+          <p>Aula Lantai 3 Gedung SD</p>
+        </div>
       </div>
       <figure class="hero-art">
         <img src="latihan-panggung.webp" width="768" height="1024" alt="Ilustrasi siswa berlatih bernyanyi dan bermain musik di panggung sekolah" fetchpriority="high">
@@ -423,9 +420,14 @@ function judgeView() {
   });
 }
 function homeView() {
+  const masthead = document.querySelector('.masthead');
+  masthead.hidden = true;
   render();
-  page.classList.add('landing');
   const copy = page.querySelector('.hero-copy');
+  const school = document.createElement('p');
+  school.className = 'event-school';
+  school.textContent = masthead.textContent.trim();
+  copy.prepend(school);
   const menu = document.createElement('nav');
   menu.className = 'entry-menu';
   menu.setAttribute('aria-label', 'Pilih tampilan');
@@ -435,8 +437,7 @@ function homeView() {
     link.textContent = label;
     menu.append(link);
   }
-  copy.querySelector('.event-details').before(menu);
-  document.querySelector('footer').hidden = true;
+  copy.append(menu);
 }
 if (judgingMode) {
   judgeView();
