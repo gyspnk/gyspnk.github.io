@@ -297,14 +297,20 @@ function populateParticipants() {
   const select = el('judgeParticipant');
   const category = Number(el('judgeCategory').value);
   const participants = rows.filter(row => row.cells[0] === cats[category]);
-  const existing = participants.map(row => String(row.index));
+  const options = participants.map(({index, cells}) => {
+    const [, name, className] = cells;
+    const drawNumber = cells[18]; // Penilaian column S
+    const prefix = Number.isSafeInteger(drawNumber) && drawNumber > 0 ? 'No. ' + drawNumber + ' · ' : '';
+    return {index: String(index), label: prefix + name + (className ? ' · Kelas ' + className : '')};
+  });
   const previous = select.value;
-  if (select.dataset.signature !== JSON.stringify(participants.map(row => row.cells.slice(0, 3)))) {
+  const signature = JSON.stringify([category, options]);
+  if (select.dataset.signature !== signature) {
     select.replaceChildren(new Option('Pilih peserta atau tim', ''));
-    for (const row of participants) select.add(new Option(row.cells[1] + (row.cells[2] ? ' · Kelas ' + row.cells[2] : ''), row.index));
-    if (existing.includes(previous) && select.dataset.category === String(category)) select.value = previous;
+    for (const {label, index} of options) select.add(new Option(label, index));
+    if (select.dataset.category === String(category) && options.some(({index}) => index === previous)) select.value = previous;
     select.dataset.category = String(category);
-    select.dataset.signature = JSON.stringify(participants.map(row => row.cells.slice(0, 3)));
+    select.dataset.signature = signature;
   }
   el('judgeRole').parentElement.hidden = category === 3;
   if (!el('scoreFields').contains(document.activeElement)) showScore();
@@ -390,7 +396,11 @@ function judgeView() {
   };
   el('demoForm').onclick = () => {
     sampleMode = !sampleMode;
-    rows = sampleMode ? cats.map((category, i) => ({index: i + 2, cells: [category, i === 1 || i === 2 ? 'Tim contoh' : 'Peserta contoh', 5]})) : [];
+    rows = sampleMode ? cats.map((category, i) => {
+      const cells = [category, i === 1 || i === 2 ? 'Tim contoh' : 'Peserta contoh', 5];
+      cells[18] = 1;
+      return {index: i + 2, cells};
+    }) : [];
     el('demoForm').textContent = sampleMode ? 'Tutup contoh' : 'Coba form';
     el('judgeParticipant').dataset.signature = '';
     selectedRow = '';
