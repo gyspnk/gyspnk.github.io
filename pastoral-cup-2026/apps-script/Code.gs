@@ -13,25 +13,131 @@ function doPost(event) {
     } catch {
       return reply({error: 'bad_request'});
     }
-    if (!request || !['load', 'save'].includes(request.action)) return reply({error: 'bad_request'});
+    if (!request || !['load', 'save', 'sync_draw'].includes(request.action)) return reply({error: 'bad_request'});
 
     const properties = PropertiesService.getScriptProperties();
-    const expected = properties.getProperty('JUDGE_ACCESS_CODE');
     const sheetId = properties.getProperty('SPREADSHEET_ID');
-    if (!expected || !/^[a-f0-9]{24}$/i.test(expected) || !sheetId) return reply({error: 'not_configured'});
-    if (!sameCode(request.code, expected)) return reply({error: 'invalid_code'});
+    if (!sheetId) return reply({error: 'not_configured'});
+    const upload = request.action === 'sync_draw';
+    if (!upload) {
+      const expected = properties.getProperty('JUDGE_ACCESS_CODE');
+      if (!expected || !/^[a-f0-9]{24}$/i.test(expected)) return reply({error: 'not_configured'});
+      if (!sameCode(request.code, expected)) return reply({error: 'invalid_code'});
+    }
 
-    const sheet = SpreadsheetApp.openById(sheetId).getSheetByName('Penilaian');
+    const spreadsheet = SpreadsheetApp.openById(sheetId);
+    const sheet = spreadsheet.getSheetByName('Penilaian');
     if (!sheet) return reply({error: 'not_configured'});
+    if (upload) {
+      const draw = spreadsheet.getSheetByName('Undian');
+      if (!draw) return reply({error: 'not_configured'});
+      const expected = draw.getRange('F2').getDisplayValue();
+      if (!/^[a-f0-9]{24}$/i.test(expected)) return reply({error: 'not_configured'});
+      if (!sameCode(request.code, expected)) return reply({error: 'invalid_code'});
+      const incoming = parseDrawEntries(request.entries);
+      if (!incoming) return reply({error: 'bad_draw'});
+      return reply(syncDraw(draw, sheet, incoming));
+    }
     if (request.action === 'load') {
+      const draw = spreadsheet.getSheetByName('Undian');
+      const drawWarning = draw && draw.getLastRow() >= FIRST_ROW ? syncDraw(draw, sheet, []).error : undefined;
       const lastRow = Math.min(sheet.getLastRow(), LAST_ROW);
       const values = lastRow < FIRST_ROW ? [] : sheet.getRange(FIRST_ROW, 1, lastRow - FIRST_ROW + 1, 19).getValues();
-      return reply({ok: true, values});
+      return reply({ok: true, values, drawWarning});
     }
     return reply(saveChanges(sheet, request.changes));
   } catch (error) {
     console.error(error.message);
     return reply({error: 'service_unavailable'});
+  }
+}
+
+function parseDrawEntries(entries) {
+  if (!Array.isArray(entries) || !entries.length || entries.length >= LAST_ROW) return null;
+  const rows = entries.map(parseDrawRow);
+  if (rows.some(row => !row)) return null;
+  if (new Set(rows.map(drawParticipantKey)).size !== rows.length) return null;
+  return rows;
+}
+
+function parseDrawRow(row) {
+  if (!Array.isArray(row) || row.length !== 4) return null;
+  const [category, rawName, rawClass, number] = row;
+  if (!CATEGORIES.includes(category) || typeof rawName !== 'string') return null;
+  const name = rawName.trim();
+  const className = String(rawClass).trim().toUpperCase();
+  if (!name || name.length > 120 || name.startsWith('=') || !/^[5-9][A-Z]?$/.test(className)) return null;
+  if (number !== '' && (!Number.isInteger(number) || number < 1 || number >= LAST_ROW)) return null;
+  return [category, name, /^\d$/.test(className) ? Number(className) : className, number];
+}
+
+function drawParticipantKey([category, name, className]) {
+  return JSON.stringify([category, String(name).trim().normalize('NFC').toLowerCase(), String(className).trim().toUpperCase()]);
+}
+
+function occupiedRows(sheet, width) {
+  const count = Math.min(sheet.getLastRow(), LAST_ROW) - FIRST_ROW + 1;
+  if (count < 1) return [];
+  const rows = sheet.getRange(FIRST_ROW, 1, count, width).getValues();
+  while (rows.length && rows[rows.length - 1].every(value => value === '')) rows.pop();
+  return rows;
+}
+
+function syncDraw(draw, scoring, incoming) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return {error: 'service_unavailable'};
+  try {
+    const drawRows = occupiedRows(draw, 4);
+    const members = new Map();
+    const numbers = new Map();
+    for (let i = 0; i < drawRows.length; i++) {
+      const row = parseDrawRow(drawRows[i]);
+      if (!row) continue;
+      const key = drawParticipantKey(row);
+      const position = JSON.stringify([row[0], row[3]]);
+      if (members.has(key) || (row[3] !== '' && numbers.has(position))) return {error: 'draw_conflict'};
+      members.set(key, {row, index: i});
+      if (row[3] !== '') numbers.set(position, key);
+    }
+
+    const newDrawRows = [];
+    const numberUpdates = [];
+    for (const row of incoming) {
+      const key = drawParticipantKey(row);
+      const current = members.get(key);
+      const number = row[3];
+      const position = JSON.stringify([row[0], number]);
+      if (number !== '' && ((numbers.has(position) && numbers.get(position) !== key) ||
+          (current && current.row[3] !== '' && current.row[3] !== number))) return {error: 'draw_conflict'};
+      if (!current) {
+        newDrawRows.push(row);
+        members.set(key, {row, index: drawRows.length + newDrawRows.length - 1});
+      } else if (current.row[3] === '' && number !== '') {
+        numberUpdates.push({index: current.index, number});
+      }
+      if (number !== '') numbers.set(position, key);
+    }
+
+    const scoringRows = occupiedRows(scoring, 17);
+    const existing = new Set(scoringRows.filter(row => row[0] && row[1]).map(drawParticipantKey));
+    const additions = [...members.entries()].filter(([key]) => !existing.has(key))
+      .map(([, {row}]) => row.slice(0, 3));
+    if (drawRows.length + newDrawRows.length >= Math.min(draw.getMaxRows(), LAST_ROW) ||
+        scoringRows.length + additions.length >= Math.min(scoring.getMaxRows(), LAST_ROW)) {
+      return {error: 'draw_capacity'};
+    }
+
+    if (newDrawRows.length) {
+      draw.getRange(FIRST_ROW + drawRows.length, 1, newDrawRows.length, 4).setValues(newDrawRows);
+    }
+    for (const {index, number} of numberUpdates) draw.getRange(FIRST_ROW + index, 4).setValue(number);
+    if (additions.length) {
+      scoring.getRange(FIRST_ROW + scoringRows.length, 1, additions.length, 3).setValues(additions);
+    }
+    if (newDrawRows.length || numberUpdates.length || additions.length) SpreadsheetApp.flush();
+    return {ok: true};
+  } finally {
+    lock.releaseLock();
   }
 }
 
