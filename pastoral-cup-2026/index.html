@@ -82,7 +82,7 @@ prev.onclick=()=>go(slide-1);next.onclick=()=>go(slide+1);schedule.onclick=()=>g
 const mode = new URLSearchParams(location.search).get('mode');
 const judgingMode = mode === 'juri';
 const presenterMode = mode === 'presenter';
-const judgeApi = ''; // Isi dengan URL /exec setelah Apps Script diterbitkan.
+const judgeApi = 'https://script.google.com/macros/s/AKfycbyogrxdG0cicYwviV4GiW2F4-PmO6BaHzPB60rA7ki8HvSCs8VoMKKPRKm6jO3NBQsC4w/exec';
 const weights = [40, 30, 20, 10];
 const rubrics = [
   ['Nada dan teknik', 'Artikulasi dan penghayatan', 'Irama', 'Sikap dan kesiapan'],
