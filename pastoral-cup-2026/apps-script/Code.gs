@@ -25,7 +25,7 @@ function doPost(event) {
     if (!sheet) return reply({error: 'not_configured'});
     if (request.action === 'load') {
       const lastRow = Math.min(sheet.getLastRow(), LAST_ROW);
-      const values = lastRow < FIRST_ROW ? [] : sheet.getRange(FIRST_ROW, 1, lastRow - FIRST_ROW + 1, 18).getValues();
+      const values = lastRow < FIRST_ROW ? [] : sheet.getRange(FIRST_ROW, 1, lastRow - FIRST_ROW + 1, 19).getValues();
       return reply({ok: true, values});
     }
     return reply(saveChanges(sheet, request.changes));
