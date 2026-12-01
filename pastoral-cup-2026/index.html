@@ -42,6 +42,13 @@ body:not(.judging) #page>*,.hero-copy{animation:slide-reveal .38s cubic-bezier(.
 @keyframes slide-reveal{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:700px){body:not(.judging) #page{min-height:65vh}.hero-copy h1{font-size:clamp(49px,13vw,84px)}.hero-tagline br{display:initial}.hero-art{right:-31%;top:-10%;width:103vw;opacity:.36}.program #agenda{grid-template-columns:1fr}.program #agenda button{min-height:0}.stage{gap:16px}.dial{width:min(62vw,36vh)}}
 @media(prefers-reduced-motion:reduce){body:not(.judging) #page>*,.hero-copy{animation:none}}
+
+.landing .hero-copy h1{font-size:clamp(52px,8vw,132px);line-height:.88;max-width:9ch}
+.landing .hero-tagline{font-size:clamp(24px,3.4vw,48px)}
+.entry-menu{display:flex;flex-direction:column;max-width:21rem;gap:.55em;margin-top:1.2em}
+.entry-menu a{display:block;border:1px solid #e5c376;border-radius:12px;padding:.6em .95em;font-weight:750;text-decoration:none;background:#123e36;color:#fff0c6}
+.entry-menu a:first-child{background:#f4ce75;color:#143a31}
+.entry-menu a:hover{box-shadow:0 0 0 2px #fff5db}
 </style><main><header><b>Pastoral Cup <span class="gold">2026</span></b><span>Kelas 5–9 · Sekolah Kristen Kanaan Kubu Raya</span></header><section id="page"></section><footer><div class="row"><button id="prev" aria-label="Sebelumnya">←</button><button id="next" aria-label="Berikutnya">→</button><button id="schedule">Rundown</button></div><button id="full">Layar penuh</button></footer></main><script>
 const events=[
 ['06.45–07.00','Kehadiran dan persiapan','Peserta berkumpul di Aula Lantai 3 Gedung SD. Periksa kehadiran dan daftar peserta setiap cabang.'],
@@ -70,9 +77,11 @@ function left(){return data[cat].names.filter(n=>!data[cat].draw.includes(n))}
 function paint(a,rot){const ctx=wheel.getContext('2d'),num=a.length||1,step=2*Math.PI/num;ctx.clearRect(0,0,720,720);ctx.save();ctx.translate(360,360);ctx.rotate(rot-Math.PI/2);for(let i=0;i<num;i++){ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,344,i*step,(i+1)*step);ctx.closePath();ctx.fillStyle=['#13675a','#e7c783','#4e9980','#f1deb4'][i%4];ctx.fill();ctx.strokeStyle='#183f36';ctx.lineWidth=2;ctx.stroke();ctx.save();ctx.rotate((i+.5)*step);ctx.fillStyle=i%2?'#143d35':'#fffbea';ctx.font='bold '+Math.max(12,Math.min(29,650/num))+'px system-ui';ctx.textAlign='right';let s=a[i]||'Pastoral Cup';ctx.fillText(s.length>24?s.slice(0,22)+'…':s,320,7,235);ctx.restore()}ctx.restore();ctx.beginPath();ctx.arc(360,360,47,0,7);ctx.fillStyle='#113d33';ctx.fill();ctx.fillStyle='#ffdf91';ctx.textAlign='center';ctx.font='bold 24px Georgia';ctx.fillText('PC',360,368)}
 function update(){const d=data[cat],a=left(),label=cat===3?'Posisi':'Urutan tampil';result.textContent=d.draw.length?label+' '+d.draw.length+' · '+d.draw.at(-1):'Siap menentukan '+label.toLowerCase();count.textContent='Hasil undian ('+d.draw.length+'/'+d.names.length+')';history.replaceChildren();for(const n of d.draw){let li=document.createElement('li');li.textContent=n;history.append(li)}spin.disabled=!a.length;spin.textContent=a.length?'Putar untuk nomor '+(d.draw.length+1):d.names.length?'Undian selesai':'Isi daftar dahulu';paint(a,angle)}
 function start(){const a=left();if(busy||!a.length)return;busy=true;setup.open=false;for(const b of [category,apply,spin,prev,next,schedule])b.disabled=true;const i=Math.floor(Math.random()*a.length),turn=2*Math.PI,target=turn*(5+(1-(i+.5)/a.length)),t=performance.now(),duration=matchMedia('(prefers-reduced-motion: reduce)').matches?80:2800;function frame(now){const p=Math.min(1,(now-t)/duration);paint(a,target*(1-(1-p)**4));if(p<1)return requestAnimationFrame(frame);data[cat].draw.push(a[i]);save();busy=false;angle=0;update();paint(a,target);category.disabled=apply.disabled=prev.disabled=next.disabled=schedule.disabled=false}requestAnimationFrame(frame)}
-prev.onclick=()=>go(slide-1);next.onclick=()=>go(slide+1);schedule.onclick=()=>go(-1);full.onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{alert('Gunakan mode layar penuh pada menu browser.')}};onkeydown=e=>{if(judgingMode||['TEXTAREA','SELECT','INPUT'].includes(e.target.tagName))return;if(e.key==='ArrowRight')go(slide+1);if(e.key==='ArrowLeft')go(slide-1)};render();
+prev.onclick=()=>go(slide-1);next.onclick=()=>go(slide+1);schedule.onclick=()=>go(-1);full.onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{alert('Gunakan mode layar penuh pada menu browser.')}};onkeydown=e=>{if(!presenterMode||['TEXTAREA','SELECT','INPUT'].includes(e.target.tagName))return;if(e.key==='ArrowRight')go(slide+1);if(e.key==='ArrowLeft')go(slide-1)};
 
-const judgingMode = new URLSearchParams(location.search).get('mode') === 'juri';
+const mode = new URLSearchParams(location.search).get('mode');
+const judgingMode = mode === 'juri';
+const presenterMode = mode === 'presenter';
 const sheetId = '11JQ4Gg_d6y9_a7Eg-2Z05F4cx-pfW0NTXyGq0Vu8Y_8';
 const sheetLink = 'https://docs.google.com/spreadsheets/d/' + sheetId + '/edit#gid=2026';
 const sheetApi = 'https://sheets.googleapis.com/v4/spreadsheets/' + sheetId;
@@ -84,8 +93,8 @@ const rubrics = [
   ['Nada dan harmoni', 'Kekompakan dan aransemen', 'Penghayatan dan artikulasi', 'Sikap dan kesiapan']
 ];
 const query = new URLSearchParams(location.search);
-let clientId = oauthClientId || query.get('client') || '', token = '', rows = [], timeout, pulling = false;
-let sampleMode = false, sampleScores = {};
+let clientId = oauthClientId, token = '', rows = [], timeout, pulling = false;
+let sampleMode = false, sampleScores = {}, sheetAuthorized = false;
 let pending = {}, sending = false, selectedRow = '', saveError = '', lastSync = '';
 try { pending = JSON.parse(localStorage.getItem('pc-sheets-buffer-v1')) || {}; } catch {}
 function retainPending() {
@@ -109,6 +118,8 @@ async function api(path, body) {
   });
   if (response.status === 401) {
     token = '';
+    sheetAuthorized = false;
+    updateFormAccess();
     lastSync = '';
     el('googleConnect').textContent = 'Hubungkan kembali';
     throw new Error('Sesi Google berakhir. Hubungkan kembali untuk mengirim perubahan.');
@@ -122,6 +133,8 @@ async function pull() {
   pulling = true;
   try {
     const result = await api('/values/' + encodeURIComponent('Penilaian!A2:R1000') + '?valueRenderOption=UNFORMATTED_VALUE');
+    sheetAuthorized = true;
+    updateFormAccess();
     rows = (result.values || []).map((cells, i) => ({cells, index: i + 2})).filter(row => row.cells[0] && row.cells[1]);
     lastSync = 'pukul ' + new Date().toLocaleTimeString('id-ID');
     saveError = '';
@@ -166,10 +179,8 @@ function googleReady() {
   });
 }
 async function connect() {
-  clientId = el('oauthClient').value.trim();
-  if (!clientId.endsWith('.apps.googleusercontent.com')) {
-    el('sheetSetup').open = true;
-    showStatus('Masukkan OAuth Client ID untuk situs GitHub Pages.');
+  if (!clientId) {
+    showStatus('Login Google sedang disiapkan. Gunakan Coba form untuk melihat contoh.');
     return;
   }
   if (!/^https?:$/.test(location.protocol)) {
@@ -185,10 +196,10 @@ async function connect() {
         if (!response.access_token) { showStatus('Google belum memberikan izin.'); return; }
         token = response.access_token;
         sampleMode = false;
-        el('demoForm').hidden = true;
-        el('googleConnect').textContent = 'Ganti akun Google';
+        sheetAuthorized = false;
+        updateFormAccess();
         await pull();
-        await flush();
+        if (sheetAuthorized) await flush();
       },
       error_callback: () => showStatus('Jendela masuk Google tidak selesai. Coba hubungkan kembali.')
     }).requestAccessToken();
@@ -279,20 +290,23 @@ function showScore(force = false) {
   if (category === 3) el('finalScore').textContent = '';
   refreshScoreTotal(row);
 }
+function updateFormAccess() {
+  el('judgeFields').hidden = !sampleMode && !sheetAuthorized;
+  el('openSheet').hidden = !sheetAuthorized;
+  el('demoForm').hidden = sheetAuthorized;
+  el('googleConnect').textContent = sheetAuthorized ? 'Ganti akun Google' : 'Masuk dengan Google';
+}
 function judgeView() {
   document.body.classList.add('judging');
   page.className = '';
   document.querySelector('footer').hidden = true;
   page.innerHTML = `<small>PASTORAL CUP 2026 · KELAS 5–9</small><h1>Form penilaian</h1>
   <div class="judge-card">
-    <div class="row"><button id="googleConnect" class="primary">Hubungkan Google</button><button id="demoForm">Coba form</button><a target="_blank" rel="noopener" id="openSheet">Buka Google Sheets ↗</a></div>
-    <p id="syncStatus" role="status"></p>
-    <details id="sheetSetup"><summary>Pengaturan Google Sheets</summary>
-      <label>OAuth Client ID <input id="oauthClient" type="text" spellcheck="false" autocomplete="off"></label>
-      <p>Panitia mengisi daftar di kolom A–C pada tab Penilaian. Gunakan nama cabang yang sama seperti di formulir. Tambah peserta di baris kosong dan pertahankan posisi baris saat penilaian berlangsung.</p>
-    </details>
+    <div class="row"><button id="googleConnect" class="primary">Masuk dengan Google</button><button id="demoForm">Coba form</button><a target="_blank" rel="noopener" id="openSheet">Buka Google Sheets ↗</a></div>
+    <p id="syncStatus" role="status"></p><p><a href="?">Menu utama</a></p>
+    <p>Masuk dengan akun penilaian yang disiapkan panitia. Setelah masuk, pilih nomor juri Anda.</p>
   </div>
-  <div class="judge-card">
+  <div id="judgeFields" class="judge-card" hidden>
     <div class="judge-grid">
       <label><span>Cabang</span><select id="judgeCategory"></select></label>
       <label><span>Juri</span><select id="judgeRole"><option value="0">Juri 1</option><option value="1">Juri 2</option><option value="2">Juri 3</option></select></label>
@@ -301,7 +315,6 @@ function judgeView() {
     <div id="scoreFields" class="judge-grid"></div>
     <p id="scoreTotal"></p><p id="finalScore"></p>
   </div>`;
-  el('oauthClient').value = clientId;
   el('openSheet').href = sheetLink;
   el('googleConnect').onclick = connect;
   el('demoForm').onclick = () => {
@@ -315,8 +328,10 @@ function judgeView() {
       el('judgeParticipant').selectedIndex = 1;
       showScore(true);
     }
+    updateFormAccess();
     showStatus();
   };
+  updateFormAccess();
   cats.forEach((c, i) => el('judgeCategory').add(new Option(c, i)));
   const juror = Number(query.get('juri'));
   if (juror >= 1 && juror <= 3) el('judgeRole').value = String(juror - 1);
@@ -333,14 +348,39 @@ function judgeView() {
     if (!document.hidden && token) { await pull(); await flush(); }
   });
 }
+function homeView() {
+  render();
+  page.classList.add('landing');
+  const copy = page.querySelector('.hero-copy');
+  const h1 = copy.querySelector('h1');
+  h1.innerHTML = 'Pastoral Cup <em>2026</em>';
+  const menu = document.createElement('nav');
+  menu.className = 'entry-menu';
+  menu.setAttribute('aria-label', 'Pilih tampilan');
+  for (const [label, route] of [['Presenter', 'presenter'], ['Form Penilaian', 'juri']]) {
+    const link = document.createElement('a');
+    link.href = '?mode=' + route;
+    link.textContent = label;
+    menu.append(link);
+  }
+  copy.append(menu);
+  document.querySelector('footer').hidden = true;
+}
 if (judgingMode) {
   judgeView();
-} else {
+} else if (presenterMode) {
+  render();
   const nav = document.querySelector('footer .row');
   const drawLink = document.createElement('button');
   drawLink.textContent = 'Undian';
   drawLink.onclick = () => go(2);
   nav.append(drawLink);
+  const homeLink = document.createElement('a');
+  const homeUrl = new URL(location.href);
+  homeUrl.search = '';
+  homeLink.href = homeUrl;
+  homeLink.textContent = 'Menu utama';
+  nav.prepend(homeLink);
   const judgeLink = document.createElement('a');
   judgeLink.textContent = 'Form juri ↗';
   const judgeUrl = new URL(location.href);
@@ -349,5 +389,7 @@ if (judgingMode) {
   judgeLink.target = '_blank';
   judgeLink.rel = 'noopener';
   nav.append(judgeLink);
+} else {
+  homeView();
 }
 </script></main></html>
