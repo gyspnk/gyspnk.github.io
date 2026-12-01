@@ -82,10 +82,7 @@ prev.onclick=()=>go(slide-1);next.onclick=()=>go(slide+1);schedule.onclick=()=>g
 const mode = new URLSearchParams(location.search).get('mode');
 const judgingMode = mode === 'juri';
 const presenterMode = mode === 'presenter';
-const sheetId = '11JQ4Gg_d6y9_a7Eg-2Z05F4cx-pfW0NTXyGq0Vu8Y_8';
-const sheetLink = 'https://docs.google.com/spreadsheets/d/' + sheetId + '/edit#gid=2026';
-const sheetApi = 'https://sheets.googleapis.com/v4/spreadsheets/' + sheetId;
-const oauthClientId = ''; // Isi dengan OAuth Web client ID untuk alamat GitHub Pages.
+const judgeApi = 'https://script.google.com/macros/s/AKfycbyogrxdG0cicYwviV4GiW2F4-PmO6BaHzPB60rA7ki8HvSCs8VoMKKPRKm6jO3NBQsC4w/exec';
 const weights = [40, 30, 20, 10];
 const rubrics = [
   ['Nada dan teknik', 'Artikulasi dan penghayatan', 'Irama', 'Sikap dan kesiapan'],
@@ -93,7 +90,7 @@ const rubrics = [
   ['Nada dan harmoni', 'Kekompakan dan aransemen', 'Penghayatan dan artikulasi', 'Sikap dan kesiapan']
 ];
 const query = new URLSearchParams(location.search);
-let clientId = oauthClientId, token = '', rows = [], timeout, pulling = false;
+let accessCode = '', rows = [], timeout, pulling = false;
 let sampleMode = false, sampleScores = {}, sheetAuthorized = false;
 let pending = {}, sending = false, selectedRow = '', saveError = '', lastSync = '';
 try { pending = JSON.parse(localStorage.getItem('pc-sheets-buffer-v1')) || {}; } catch {}
@@ -107,32 +104,39 @@ function showStatus(message) {
   const queued = Object.keys(pending).length;
   status.textContent = message || saveError || (queued
     ? queued + ' perubahan menunggu sinkronisasi'
-    : sampleMode ? 'Pratinjau dengan data contoh. Nilai contoh tidak dikirim.' : lastSync ? 'Google Sheets diperbarui ' + lastSync : 'Google Sheets belum terhubung');
+    : sampleMode ? 'Pratinjau dengan data contoh. Nilai contoh tidak dikirim.'
+      : lastSync ? 'Google Sheets diperbarui ' + lastSync
+        : judgeApi ? 'Masukkan kode akses dari panitia.' : 'Akses juri sedang disiapkan oleh panitia.');
 }
-async function api(path, body) {
-  const response = await fetch(sheetApi + path, {
-    signal: AbortSignal.timeout(10000),
-    method: body ? 'POST' : 'GET',
-    headers: {Authorization: 'Bearer ' + token, ...(body && {'Content-Type': 'application/json'})},
-    body: body ? JSON.stringify(body) : undefined
-  });
-  if (response.status === 401) {
-    token = '';
-    sheetAuthorized = false;
-    updateFormAccess();
-    lastSync = '';
-    el('googleConnect').textContent = 'Hubungkan kembali';
-    throw new Error('Sesi Google berakhir. Hubungkan kembali untuk mengirim perubahan.');
+async function api(action, changes) {
+  let result;
+  try {
+    const response = await fetch(judgeApi, {
+      signal: AbortSignal.timeout(20000),
+      method: 'POST',
+      headers: {'Content-Type': 'text/plain;charset=UTF-8'},
+      body: JSON.stringify({action, code: accessCode, changes})
+    });
+    if (!response.ok) throw new Error();
+    result = await response.json();
+  } catch {
+    throw new Error('Layanan penilaian belum bisa dijangkau. Silakan coba lagi.');
   }
-  if (response.status === 403) throw new Error('Google menolak akses. Periksa izin spreadsheet dan konfigurasi OAuth.');
-  if (!response.ok) throw new Error('Google Sheets belum bisa diakses. Perubahan akan dicoba kembali.');
-  return response.json();
+  if (result.error === 'invalid_code') {
+    if (sheetAuthorized) disconnect();
+    else accessCode = '';
+    throw new Error('Kode akses tidak cocok. Periksa kode dari panitia.');
+  }
+  if (result.error === 'participant_changed') throw new Error('Daftar peserta telah berubah. Nilai tertunda perlu diperiksa oleh panitia.');
+  if (!result.ok) throw new Error('Layanan penilaian belum siap. Silakan coba lagi atau hubungi panitia.');
+  return result;
 }
 async function pull() {
-  if (!token || pulling || sending) return;
+  if (!accessCode || pulling || sending) return;
   pulling = true;
   try {
-    const result = await api('/values/' + encodeURIComponent('Penilaian!A2:R1000') + '?valueRenderOption=UNFORMATTED_VALUE');
+    const result = await api('load');
+    sampleMode = false;
     sheetAuthorized = true;
     updateFormAccess();
     rows = (result.values || []).map((cells, i) => ({cells, index: i + 2})).filter(row => row.cells[0] && row.cells[1]);
@@ -149,8 +153,8 @@ function validQueuedEntry(cell, job) {
   return row && row.cells[0] === job.category && row.cells[1] === job.participant;
 }
 async function flush() {
-  if (!token || sending || pulling || !Object.keys(pending).length) return;
-  const jobs = Object.entries(pending).filter(([cell, job]) => validQueuedEntry(cell, job));
+  if (!sheetAuthorized || sending || pulling || !Object.keys(pending).length) return;
+  const jobs = Object.entries(pending).filter(([cell, job]) => validQueuedEntry(cell, job)).slice(0, 100);
   if (!jobs.length) {
     showStatus('Perubahan tertunda karena baris peserta berubah. Periksa daftar di Sheets.');
     return;
@@ -158,52 +162,52 @@ async function flush() {
   sending = true;
   showStatus('Mengirim nilai ke Google Sheets…');
   try {
-    await api('/values:batchUpdate', {
-      valueInputOption: 'RAW',
-      data: jobs.map(([cell, job]) => ({range: 'Penilaian!' + cell, values: [[job.value]]}))
-    });
+    await api('save', jobs.map(([cell, job]) => ({cell, ...job})));
     for (const [cell, job] of jobs) if (pending[cell] === job) delete pending[cell];
     saveError = '';
     retainPending();
   } catch (error) { saveError = error.message; }
-  finally { sending = false; await pull(); showStatus(); }
-}
-function googleReady() {
-  if (window.google?.accounts?.oauth2) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = 'https://accounts.google.com/gsi/client';
-    script.onload = resolve;
-    script.onerror = () => reject(new Error('Layanan masuk Google tidak dapat dimuat.'));
-    document.head.append(script);
-  });
-}
-async function connect() {
-  if (!clientId) {
-    showStatus('Login Google sedang disiapkan. Gunakan Coba form untuk melihat contoh.');
-    return;
+  finally {
+    sending = false;
+    const writeError = saveError;
+    await pull();
+    showStatus(writeError);
   }
-  if (!/^https?:$/.test(location.protocol)) {
-    showStatus('Buka formulir dari situs HTTPS yang terdaftar untuk menghubungkan Google.');
-    return;
-  }
+}
+async function connect(event) {
+  event.preventDefault();
+  if (!judgeApi || pulling || sending) return;
+  const input = el('judgeCode');
+  accessCode = input.value.trim();
+  if (!accessCode) return;
+  el('judgeSubmit').disabled = true;
+  el('demoForm').disabled = true;
+  showStatus('Memeriksa kode akses…');
   try {
-    await googleReady();
-    google.accounts.oauth2.initTokenClient({
-      client_id: clientId,
-      scope: 'https://www.googleapis.com/auth/spreadsheets',
-      callback: async response => {
-        if (!response.access_token) { showStatus('Google belum memberikan izin.'); return; }
-        token = response.access_token;
-        sampleMode = false;
-        sheetAuthorized = false;
-        updateFormAccess();
-        await pull();
-        if (sheetAuthorized) await flush();
-      },
-      error_callback: () => showStatus('Jendela masuk Google tidak selesai. Coba hubungkan kembali.')
-    }).requestAccessToken();
-  } catch (error) { showStatus(error.message); }
+    await pull();
+    if (sheetAuthorized) {
+      input.value = '';
+      await flush();
+    } else {
+      accessCode = '';
+      input.select();
+    }
+  } finally {
+    el('judgeSubmit').disabled = false;
+    el('demoForm').disabled = false;
+  }
+}
+function disconnect() {
+  accessCode = '';
+  sheetAuthorized = false;
+  rows = [];
+  lastSync = '';
+  saveError = '';
+  selectedRow = '';
+  el('judgeParticipant').dataset.signature = '';
+  populateParticipants();
+  updateFormAccess();
+  showStatus();
 }
 function queueInput(input, row, column) {
   const value = input.value === '' ? '' : input.valueAsNumber;
@@ -292,9 +296,10 @@ function showScore(force = false) {
 }
 function updateFormAccess() {
   el('judgeFields').hidden = !sampleMode && !sheetAuthorized;
-  el('openSheet').hidden = !sheetAuthorized;
+  el('judgeLogin').hidden = sheetAuthorized || !judgeApi;
   el('demoForm').hidden = sheetAuthorized;
-  el('googleConnect').textContent = sheetAuthorized ? 'Ganti akun Google' : 'Masuk dengan Google';
+  el('judgeLogout').hidden = !sheetAuthorized;
+  if (!sampleMode) el('demoForm').textContent = 'Coba form';
 }
 function judgeView() {
   document.body.classList.add('judging');
@@ -302,9 +307,14 @@ function judgeView() {
   document.querySelector('footer').hidden = true;
   page.innerHTML = `<small>PASTORAL CUP 2026 · KELAS 5–9</small><h1>Form penilaian</h1>
   <div class="judge-card">
-    <div class="row"><button id="googleConnect" class="primary">Masuk dengan Google</button><button id="demoForm">Coba form</button><a target="_blank" rel="noopener" id="openSheet">Buka Google Sheets ↗</a></div>
+    <form id="judgeLogin" class="row" hidden>
+      <label for="judgeCode">Kode akses juri</label>
+      <input id="judgeCode" type="password" autocomplete="off" maxlength="64" required>
+      <button id="judgeSubmit" type="submit" class="primary">Masuk</button>
+    </form>
+    <div class="row"><button id="demoForm">Coba form</button><button id="judgeLogout" hidden>Keluar</button></div>
     <p id="syncStatus" role="status"></p><p><a href="?">Menu utama</a></p>
-    <p>Masuk dengan akun penilaian yang disiapkan panitia. Setelah masuk, pilih nomor juri Anda.</p>
+    <p>Setelah masuk dengan kode dari panitia, pilih nomor juri Anda.</p>
   </div>
   <div id="judgeFields" class="judge-card" hidden>
     <div class="judge-grid">
@@ -315,8 +325,14 @@ function judgeView() {
     <div id="scoreFields" class="judge-grid"></div>
     <p id="scoreTotal"></p><p id="finalScore"></p>
   </div>`;
-  el('openSheet').href = sheetLink;
-  el('googleConnect').onclick = connect;
+  el('judgeLogin').onsubmit = connect;
+  el('judgeLogout').onclick = () => {
+    if (pulling || sending) {
+      showStatus('Tunggu sinkronisasi selesai sebelum keluar.');
+      return;
+    }
+    disconnect();
+  };
   el('demoForm').onclick = () => {
     sampleMode = !sampleMode;
     rows = sampleMode ? cats.map((category, i) => ({index: i + 2, cells: [category, i === 1 || i === 2 ? 'Tim contoh' : 'Peserta contoh', 5]})) : [];
@@ -340,12 +356,12 @@ function judgeView() {
   el('judgeParticipant').onchange = () => showScore(true);
   showStatus();
   setInterval(async () => {
-    if (document.hidden || !token) return;
+    if (document.hidden || !sheetAuthorized) return;
     await pull();
     if (Object.keys(pending).length) await flush();
   }, 15000);
   document.addEventListener('visibilitychange', async () => {
-    if (!document.hidden && token) { await pull(); await flush(); }
+    if (!document.hidden && sheetAuthorized) { await pull(); await flush(); }
   });
 }
 function homeView() {
