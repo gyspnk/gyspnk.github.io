@@ -234,26 +234,32 @@ function compareAwardScores(a, b) {
 }
 
 function rankOverallClass(categories) {
-  const missing = categories.flatMap(category => category.rankings
-    .filter(person => !person.className).map(person => ({...person, category: category.name})));
-  if (categories.some(category => !category.rankings.length)) {
-    return {missing, message: 'Menunggu hasil dari empat cabang.'};
-  }
-  if (missing.length) return {missing, message: 'Lengkapi asal kelas untuk menghitung Juara Umum.'};
+  const missing = [];
   const totals = new Map();
-  for (const {rankings} of categories) {
+  let counted = 0;
+  for (const {name, rankings} of categories) {
     const best = new Map();
     for (const person of rankings) {
+      if (!person.className) {
+        missing.push({...person, category: name});
+        continue;
+      }
       const grade = person.className[0];
       const points = [100, 75, 50][person.rank - 1] ?? 25;
       best.set(grade, Math.max(best.get(grade) ?? 0, points));
     }
+    if (best.size) counted++;
     for (const [grade, points] of best) totals.set(grade, (totals.get(grade) ?? 0) + points);
   }
   const standings = [...totals].map(([id, points]) => ({id, name: 'Kelas ' + id, points}))
     .sort((a, b) => b.points - a.points || Number(a.id) - Number(b.id));
-  const leaders = standings.filter(item => item.points === standings[0].points);
-  return {standings, missing, winner: {name: joinedNames(leaders.map(item => item.name)), points: leaders[0].points}};
+  const points = standings[0]?.points;
+  const leaders = standings.filter(item => item.points === points);
+  const winner = leaders.length ? {name: joinedNames(leaders.map(item => item.name)), points} : null;
+  const message = missing.length
+    ? 'Poin peserta yang belum punya asal kelas masuk setelah kelasnya diisi.'
+    : winner ? '' : 'Belum ada hasil cabang untuk menghitung Juara Umum.';
+  return {standings, missing, counted, winner, message};
 }
 
 function renderAwardReview({categories, overall}, saveClasses) {
@@ -286,8 +292,12 @@ function renderAwardReview({categories, overall}, saveClasses) {
   }
 
   const parent = group('Juara Umum');
-  if (overall.winner) message(parent, overall.winner.name + ' · ' + overall.winner.points + ' poin');
-  else message(parent, overall.message);
+  if (overall.winner) {
+    message(parent, overall.winner.name + ' · ' + overall.winner.points + ' poin');
+    message(parent, 'Cabang yang dihitung · ' + overall.counted + '/' + categories.length);
+    message(parent, overall.standings.map(({name, points}) => name + ' · ' + points).join(' / '));
+  }
+  message(parent, overall.message);
   if (!overall.missing?.length) return;
   const details = document.createElement('details');
   const summary = document.createElement('summary');
@@ -1778,7 +1788,7 @@ function rulesView() {
     </details>
     <details>
       <summary>Juara Umum</summary>
-      <p>Peringkat 1, 2, 3, dan 4 ke bawah mendapat 100, 75, 50, dan 25 poin. Tiap kelas mengambil satu poin tertinggi per cabang dari hasil sah. Jumlahkan empat cabang setelah seluruh hasil diverifikasi.</p>
+      <p>Peringkat 1, 2, 3, dan 4 ke bawah mendapat 100, 75, 50, dan 25 poin. Tiap kelas mengambil satu poin tertinggi per cabang. Juara Umum dihitung dari hasil yang sudah masuk dan diperbarui setiap kali hasil diambil ulang dari Google Sheets.</p>
       <p>Peserta yang seri mendapat peringkat dan poin yang sama. Jika poin tertinggi antarkelas seri, kelas tersebut berbagi gelar Juara Umum.</p>
     </details>
     <a class="program-rules" href="./">Menu utama</a>`;
