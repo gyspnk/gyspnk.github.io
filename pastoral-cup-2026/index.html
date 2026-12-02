@@ -9,7 +9,7 @@
   <meta property="og:description" content="Grow in Christ, Be a Blessing! · Selasa, 8 Desember 2026">
   <meta property="og:image" content="https://gyspnk.github.io/pastoral-cup-2026/latihan-panggung.webp">
   <title>Pastoral Cup 2026 · Kelas 5–9</title>
-  <link rel="stylesheet" href="school-program.css?v=8">
+  <link rel="stylesheet" href="school-program.css?v=9">
 </head>
 <body>
 <main>
@@ -50,7 +50,10 @@ let data=cats.map(()=>({names:[],draw:[]})),slide=-2,cat=0,busy=false,angle=0;
 let performanceIndex = 0;
 let announcedAwards = [];
 let awardRevealed = false;
-let presenterCode = '', drawSyncing = false, drawDirty = false, drawStatus = '';
+let presenterCode = '', drawSyncing = false;
+const drawPending = new Set(), drawFailed = new Set(), drawStatuses = cats.map(() => '');
+const rosterUpdateKey = 'pastoral-cup-roster-update';
+const rekapUrl = 'https://docs.google.com/spreadsheets/d/11JQ4Gg_d6y9_a7Eg-2Z05F4cx-pfW0NTXyGq0Vu8Y_8/edit#gid=2026';
 try{const d=JSON.parse(localStorage.getItem(key));if(Array.isArray(d)&&d.length===4&&d.every(x=>Array.isArray(x.names)&&Array.isArray(x.draw)))data=d}catch{}
 function save(){try{localStorage.setItem(key,JSON.stringify(data))}catch{alert('Browser tidak dapat menyimpan hasil. Salin rekap sebelum menutup halaman.')}}
 
@@ -451,7 +454,7 @@ function render() {
     return;
   }
   page.innerHTML = title;
-page.innerHTML+='<div class="stage"><div class="dial"><canvas id="wheel" width="720" height="720"></canvas></div><div><select id="category" aria-label="Cabang lomba"></select><details id="setup"><summary>Daftar peserta atau tim</summary><label for="names">Satu peserta atau tim per baris, misalnya Benny | 5.</label><textarea id="names"></textarea><button id="apply">Simpan daftar</button></details><p id="drawStatus" role="status"></p><button id="retryDraw" hidden>Coba sinkronkan lagi</button><p id="result" aria-live="polite"></p><button class="primary" id="spin">Putar roda</button><details><summary id="count"></summary><ol id="history"></ol></details><button id="copy">Salin rekap semua cabang</button></div></div>';
+page.innerHTML+='<div class="stage"><div class="dial"><canvas id="wheel" width="720" height="720"></canvas></div><div><select id="category" aria-label="Cabang lomba"></select><details id="setup"><summary>Daftar peserta atau tim</summary><label for="drawClass">Kelas untuk nama tanpa kelas</label><select id="drawClass"><option value="">Pilih kelas</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option></select><label for="names">Satu nama per baris. Untuk kelas campuran, tulis misalnya Benny | 5A.</label><textarea id="names" aria-describedby="drawStatus"></textarea><button id="apply">Simpan daftar</button></details><p id="drawStatus" role="status"></p><button id="retryDraw" hidden>Coba sinkronkan lagi</button><p id="result" aria-live="polite"></p><button class="primary" id="spin">Putar roda</button><details><summary id="count"></summary><ol id="history"></ol></details><button id="copy">Salin rekap semua cabang</button></div></div>';
 const category=el('category'),setup=el('setup'),names=el('names'),apply=el('apply'),spin=el('spin'),copy=el('copy');
 cats.forEach((c,i)=>category.add(new Option(c,i)));
 category.value=cat;
@@ -460,8 +463,16 @@ const d=data[cat];
 names.value=d.names.join('\n');
 setup.open=!d.names.length;
 apply.onclick=()=>{
-  const entries=names.value.split(/\n/).map(n=>n.trim()).filter(Boolean);
-  if(new Set(entries).size!==entries.length)return alert('Ada entri yang sama. Periksa nama dan kelas peserta.');
+  const defaultClass = el('drawClass').value;
+  const entries = names.value.split(/\n/).map(name => name.trim()).filter(Boolean)
+    .map(name => defaultClass && !name.includes('|') ? name + ' | ' + defaultClass : name);
+  try {
+    drawEntries(cat, entries, []);
+  } catch (error) {
+    el('drawStatus').textContent = error.message;
+    names.focus();
+    return;
+  }
   if(JSON.stringify(entries)===JSON.stringify(d.names)){setup.open=false;if(entries.length)queueDrawSync();return}
   const removed=d.names.some(name=>!entries.includes(name));
   if(removed&&drawSyncing)return alert('Tunggu daftar selesai dikirim.');
@@ -476,12 +487,12 @@ copy.onclick=async()=>{
   const t=cats.map((c,i)=>c+'\n'+data[i].draw.map((n,j)=>(j+1)+'. '+displayDrawName(n)).join('\n')).join('\n\n');
   try{await navigator.clipboard.writeText(t);copy.textContent='Rekap tersalin'}catch{prompt('Salin rekap berikut',t)}
 };
-el('retryDraw').onclick=queueDrawSync;
+el('retryDraw').onclick=()=>queueDrawSync();
 showDrawStatus();
 update()}
 
 function parseDrawName(entry) {
-  const match = /^([^|]+)\|\s*([5-9][a-z]?)\s*$/i.exec(entry);
+  const match = /^([^|]+)\|\s*(?:kelas\s+)?([5-9][a-z]?)\s*$/i.exec(entry);
   if (!match) return null;
   const name = match[1].trim();
   if (!name || name.length > 120 || name.startsWith('=')) return null;
@@ -493,27 +504,23 @@ function displayDrawName(entry) {
   return parts ? parts[0] + ' · Kelas ' + parts[1] : entry;
 }
 
-function drawEntries() {
-  const entries = [];
-  for (const [i, {names, draw}] of data.entries()) {
-    const distinct = new Set();
-    for (const entry of names) {
-      const participant = parseDrawName(entry);
-      if (!participant) throw new Error(cats[i] + ': pakai format Nama | Kelas, misalnya Benny | 5.');
-      const key = JSON.stringify([participant[0].normalize('NFC').toLowerCase(), participant[1]]);
-      if (distinct.has(key)) throw new Error(cats[i] + ': ada nama dan kelas yang sama.');
-      distinct.add(key);
-      entries.push([cats[i], ...participant, draw.indexOf(entry) + 1 || '']);
-    }
-  }
-  if (!entries.length) throw new Error('Simpan daftar peserta dulu.');
-  return entries;
+function drawEntries(index, names = data[index].names, order = data[index].draw) {
+  if (!names.length) throw new Error('Isi daftar peserta atau tim terlebih dahulu.');
+  const distinct = new Set();
+  return names.map((entry, row) => {
+    const participant = parseDrawName(entry);
+    if (!participant) throw new Error('Periksa baris ' + (row + 1) + '. Pilih kelas atau tulis Nama | Kelas.');
+    const id = JSON.stringify([participant[0].normalize('NFC').toLowerCase(), participant[1]]);
+    if (distinct.has(id)) throw new Error('Nama dan kelas ganda pada baris ' + (row + 1) + '.');
+    distinct.add(id);
+    return [cats[index], ...participant, order.indexOf(entry) + 1 || ''];
+  });
 }
 
 function showDrawStatus() {
   if (!el('drawStatus')) return;
-  el('drawStatus').textContent = drawStatus;
-  el('retryDraw').hidden = !presenterCode || drawSyncing || !drawDirty;
+  el('drawStatus').textContent = drawStatuses[cat];
+  el('retryDraw').hidden = !presenterCode || !drawFailed.has(cat);
 }
 
 function presenterLoginView(message = '') {
@@ -543,7 +550,6 @@ function presenterLoginView(message = '') {
 function expirePresenterSession() {
   presenterCode = '';
   busy = false;
-  drawDirty = true;
   announcedAwards = [];
   slide = -2;
   presenterLoginView('Akses Presenter berakhir. Masuk lagi untuk melanjutkan.');
@@ -566,7 +572,8 @@ async function connectPresenter(event) {
     document.body.classList.add('presenting');
     document.querySelector('footer').hidden = false;
     render();
-    if (data.some(category => category.names.length)) queueDrawSync();
+    const categories = data.flatMap((category, index) => category.names.length ? [index] : []);
+    if (categories.length) queueDrawSync(categories);
     next.focus();
   } catch (error) {
     status.textContent = error.message;
@@ -576,37 +583,42 @@ async function connectPresenter(event) {
   }
 }
 
-async function queueDrawSync() {
+async function queueDrawSync(categories = [cat]) {
   if (!presenterCode) return;
-  drawDirty = true;
+  for (const index of categories) {
+    drawPending.add(index);
+    drawFailed.delete(index);
+    drawStatuses[index] = 'Mengirim daftar ke Form Penilaian…';
+  }
+  showDrawStatus();
   if (drawSyncing) return;
   drawSyncing = true;
   try {
-    while (drawDirty) {
-      drawDirty = false;
-      const entries = drawEntries();
-      const submittedNames = data.map(item => [...item.names]);
-      drawStatus = 'Mengirim ke Form Penilaian…';
+    for (const index of drawPending) {
+      drawPending.delete(index);
+      try {
+        const entries = drawEntries(index);
+        const submittedNames = [...data[index].names];
+        const code = presenterCode;
+        const result = await postJudgeRequest({action: 'sync_draw', code, entries});
+        if (code !== presenterCode) return;
+        if (result.error === 'invalid_code') {
+          expirePresenterSession();
+          return;
+        }
+        if (result.error === 'draw_conflict') throw new Error('Nomor atau peserta bentrok dengan tab Undian. Periksa rekap.');
+        if (result.error === 'draw_capacity') throw new Error('Kapasitas rekap sudah penuh.');
+        if (!result.ok) throw new Error('Daftar belum masuk ke Sheets. Coba sinkronkan lagi.');
+        data[index].publishedNames = [...new Set([...(data[index].publishedNames || []), ...submittedNames])];
+        save();
+        try { localStorage.setItem(rosterUpdateKey, String(Date.now())); } catch {}
+        if (!drawPending.has(index)) drawStatuses[index] = submittedNames.length + ' peserta atau tim tersedia di Form Penilaian.';
+      } catch (error) {
+        drawFailed.add(index);
+        drawStatuses[index] = error.message;
+      }
       showDrawStatus();
-      const code = presenterCode;
-      const result = await postJudgeRequest({action: 'sync_draw', code, entries});
-      if (code !== presenterCode) return;
-      if (result.error === 'invalid_code') {
-        expirePresenterSession();
-        return;
-      }
-      if (result.error === 'draw_conflict') throw new Error('Nomor atau peserta bentrok dengan tab Undian. Periksa rekap.');
-      if (result.error === 'draw_capacity') throw new Error('Kapasitas rekap sudah penuh.');
-      if (!result.ok) throw new Error('Daftar belum masuk ke Sheets. Coba sinkronkan lagi.');
-      for (let i = 0; i < data.length; i++) {
-        data[i].publishedNames = [...new Set([...(data[i].publishedNames || []), ...submittedNames[i]])];
-      }
-      save();
-      drawStatus = 'Daftar dan nomor undian sudah masuk ke Form Penilaian.';
     }
-  } catch (error) {
-    drawDirty = true;
-    drawStatus = error.message;
   } finally {
     drawSyncing = false;
     showDrawStatus();
@@ -663,7 +675,7 @@ const artsTieRule = 'Jika seri, bandingkan rata-rata C1, C2, C3, lalu C4. Jika m
 const query = new URLSearchParams(location.search);
 let accessCode = '', rows = [], timeout, pulling = false;
 let sampleMode = false, sampleScores = {}, sheetAuthorized = false;
-let pending = {}, sending = false, selectedRow = '', saveError = '', lastSync = '';
+let pending = {}, sending = false, saveRequested = false, scoresSaved = false, selectedRow = '', saveError = '', lastSync = '';
 try { pending = JSON.parse(localStorage.getItem('pc-sheets-buffer-v1')) || {}; } catch {}
 function retainPending() {
   try { localStorage.setItem('pc-sheets-buffer-v1', JSON.stringify(pending)); }
@@ -717,7 +729,11 @@ async function pull() {
     saveError = result.drawWarning ? 'Sebagian daftar dari Undian belum tersalin. Hubungi panitia.' : '';
     if (el('judgeParticipant')) populateParticipants();
   } catch (error) { saveError = error.message; }
-  finally { pulling = false; showStatus(); }
+  finally {
+    pulling = false;
+    showStatus();
+    if (saveRequested) void flush();
+  }
 }
 function validQueuedEntry(cell, job) {
   const match = /^([D-Q])(\d+)$/.exec(cell);
@@ -726,25 +742,31 @@ function validQueuedEntry(cell, job) {
   return row && row.cells[0] === job.category && row.cells[1] === job.participant;
 }
 async function flush() {
-  if (!sheetAuthorized || sending || pulling || !Object.keys(pending).length) return;
+  if (!sheetAuthorized || sending || pulling) return;
+  saveRequested = false;
+  if (!Object.keys(pending).length) return;
   const jobs = Object.entries(pending).filter(([cell, job]) => validQueuedEntry(cell, job)).slice(0, 100);
   if (!jobs.length) {
     showStatus('Perubahan tertunda karena baris peserta berubah. Periksa daftar di Sheets.');
     return;
   }
   sending = true;
+  el('saveScores').disabled = true;
   showStatus('Mengirim nilai ke Google Sheets…');
   try {
     await api('save', jobs.map(([cell, job]) => ({cell, ...job})));
+    scoresSaved = true;
     for (const [cell, job] of jobs) if (pending[cell] === job) delete pending[cell];
     saveError = '';
     retainPending();
   } catch (error) { saveError = error.message; }
   finally {
     sending = false;
+    el('saveScores').disabled = false;
     const writeError = saveError;
     await pull();
-    showStatus(writeError);
+    if (writeError || saveError || Object.keys(pending).length) showStatus(writeError);
+    else showStatus('Nilai tersimpan di Google Sheets.');
   }
 }
 async function connect(event) {
@@ -776,6 +798,8 @@ function disconnect() {
   rows = [];
   lastSync = '';
   saveError = '';
+  saveRequested = false;
+  scoresSaved = false;
   selectedRow = '';
   el('judgeParticipant').dataset.signature = '';
   populateParticipants();
@@ -823,6 +847,7 @@ function populateParticipants() {
   const category = Number(el('judgeCategory').value);
   const participants = rows.filter(row => row.cells[0] === cats[category])
     .sort((a, b) => participantDrawNumber(a.cells) - participantDrawNumber(b.cells));
+  el('rosterStatus').textContent = participants.length || sampleMode ? '' : 'Belum ada peserta di cabang ini. Perbarui daftar setelah panitia menyimpan Undian.';
   const options = participants.map(({index, cells}) => {
     const [, name, className] = cells;
     const drawNumber = participantDrawNumber(cells);
@@ -848,6 +873,7 @@ function showScore(force = false) {
   const row = rows.find(item => String(item.index) === el('judgeParticipant').value);
   const category = Number(el('judgeCategory').value), judge = Number(el('judgeRole').value);
   const fields = el('scoreFields');
+  el('saveScores').hidden = !row;
   if (!row) {
     selectedRow = '';
     fields.replaceChildren();
@@ -886,6 +912,7 @@ function updateFormAccess() {
   el('judgeLogin').hidden = sheetAuthorized || !judgeApi;
   el('demoForm').hidden = sheetAuthorized;
   el('judgeLogout').hidden = !sheetAuthorized;
+  el('refreshRoster').hidden = !sheetAuthorized;
   if (!sampleMode) el('demoForm').textContent = 'Coba form';
 }
 function judgeView() {
@@ -912,11 +939,35 @@ function judgeView() {
       <label><span>Juri</span><select id="judgeRole"><option value="0">Juri 1</option><option value="1">Juri 2</option><option value="2">Juri 3</option></select></label>
       <label><span>Peserta atau tim</span><select id="judgeParticipant"><option value="">Pilih peserta atau tim</option></select></label>
     </div>
+    <div class="judge-actions">
+      <button id="refreshRoster" type="button">Perbarui daftar</button>
+      <p id="rosterStatus" role="status"></p>
+    </div>
     <div id="scoreFields" class="judge-grid"></div>
     <p id="scoreTotal"></p><p id="finalScore"></p>
+    <button id="saveScores" type="button" class="primary" hidden>Simpan nilai</button>
     <details class="judge-guide"><summary>Aturan penilaian</summary><p id="judgeHelp"></p></details>
   </div>`;
   el('judgeLogin').onsubmit = connect;
+  el('refreshRoster').onclick = pull;
+  el('saveScores').onclick = () => {
+    const invalid = [...el('scoreFields').querySelectorAll('input')].find(input => !input.checkValidity());
+    if (invalid) {
+      invalid.reportValidity();
+      return;
+    }
+    if (sampleMode) {
+      showStatus('Nilai contoh tersimpan di pratinjau.');
+      return;
+    }
+    if (!Object.keys(pending).length && !sending) {
+      showStatus(saveError || (scoresSaved ? 'Nilai sudah tersimpan di Google Sheets.' : 'Belum ada perubahan nilai.'));
+      return;
+    }
+    clearTimeout(timeout);
+    saveRequested = true;
+    void flush();
+  };
   el('judgeLogout').onclick = () => {
     if (pulling || sending) {
       showStatus('Tunggu sinkronisasi selesai sebelum keluar.');
@@ -954,7 +1005,10 @@ function judgeView() {
     if (document.hidden || !sheetAuthorized) return;
     await pull();
     if (Object.keys(pending).length) await flush();
-  }, 15000);
+  }, 8000);
+  window.addEventListener('storage', event => {
+    if (event.key === rosterUpdateKey && sheetAuthorized) void pull();
+  });
   document.addEventListener('visibilitychange', async () => {
     if (!document.hidden && sheetAuthorized) { await pull(); await flush(); }
   });
@@ -1025,6 +1079,12 @@ function homeView() {
     link.textContent = label;
     menu.append(link);
   }
+  const sheetsLink = document.createElement('a');
+  sheetsLink.href = rekapUrl;
+  sheetsLink.textContent = 'Lihat Google Sheets';
+  sheetsLink.target = '_blank';
+  sheetsLink.rel = 'noopener';
+  menu.append(sheetsLink);
   copy.append(menu);
 }
 if (judgingMode) {

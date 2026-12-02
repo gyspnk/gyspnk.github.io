@@ -232,6 +232,8 @@ input:invalid:not(:placeholder-shown):focus { border-color: var(--accent); }
 .judge-grid label span { font-size: .85rem; font-weight: 680; }
 #scoreFields:not(:empty) { grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--rule); margin-top: 21px; padding-top: 18px; }
 #scoreTotal, #finalScore { margin-top: 10px; font-weight: 690; }
+#saveScores { margin-top: 12px; }
+#rosterStatus:not(:empty), #drawStatus:not(:empty) { margin: 8px 0; color: var(--muted); }
 .judge-guide { margin-top: 16px; max-width: 66ch; }
 .judge-guide summary, .rules summary { cursor: pointer; font-weight: 680; }
 .judge-guide p { margin-top: 8px; }
