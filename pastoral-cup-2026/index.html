@@ -50,8 +50,9 @@ let data=cats.map(()=>({names:[],draw:[]})),slide=-2,cat=0,busy=false,angle=0;
 let performanceIndex = 0;
 let announcedAwards = [];
 let awardRevealed = false;
-let presenterCode = '', drawSyncing = false;
+let presenterCode = '', drawSyncing = false, activeDrawSync = null;
 const drawPending = new Set(), drawFailed = new Set(), drawStatuses = cats.map(() => '');
+const confirmedDrawNames = new Map();
 const rosterUpdateKey = 'pastoral-cup-roster-update';
 const rekapUrl = 'https://docs.google.com/spreadsheets/d/11JQ4Gg_d6y9_a7Eg-2Z05F4cx-pfW0NTXyGq0Vu8Y_8/edit#gid=2026';
 try{const d=JSON.parse(localStorage.getItem(key));if(Array.isArray(d)&&d.length===4&&d.every(x=>Array.isArray(x.names)&&Array.isArray(x.draw)))data=d}catch{}
@@ -449,7 +450,7 @@ function render() {
     return;
   }
   page.innerHTML = title;
-page.innerHTML+='<div class="stage"><div class="dial"><canvas id="wheel" width="720" height="720"></canvas></div><div><select id="category" aria-label="Cabang lomba"></select><details id="setup"><summary>Daftar peserta atau tim</summary><label for="drawClass">Kelas untuk nama tanpa kelas</label><select id="drawClass"><option value="">Pilih kelas</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option></select><label for="names">Satu nama per baris. Untuk kelas campuran, tulis misalnya Benny | 5A.</label><textarea id="names" aria-describedby="drawStatus"></textarea><button id="apply">Simpan daftar</button></details><p id="drawStatus" role="status"></p><button id="retryDraw" hidden>Coba sinkronkan lagi</button><p id="result" aria-live="polite"></p><button class="primary" id="spin">Putar roda</button><details><summary id="count"></summary><ol id="history"></ol></details><button id="copy">Salin rekap semua cabang</button></div></div>';
+page.innerHTML+='<div class="stage"><div class="dial"><canvas id="wheel" width="720" height="720"></canvas></div><div><select id="category" aria-label="Cabang lomba"></select><details id="setup"><summary>Daftar peserta atau tim</summary><label for="drawClass">Kelas untuk nama tanpa kelas</label><select id="drawClass"><option value="">Pilih kelas</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option></select><label for="names">Satu nama per baris. Untuk kelas campuran, tulis misalnya Benny | 5A.</label><textarea id="names" aria-describedby="drawStatus"></textarea><button id="apply">Simpan daftar</button></details><p id="drawStatus" role="status"></p><button id="retryDraw" hidden>Coba sinkronkan lagi</button><a id="openJudgeRoster" target="_blank" rel="noopener" hidden>Buka Form Penilaian cabang ini</a><p id="result" aria-live="polite"></p><button class="primary" id="spin">Putar roda</button><details><summary id="count"></summary><ol id="history"></ol></details><button id="copy">Salin rekap semua cabang</button></div></div>';
 const category=el('category'),setup=el('setup'),names=el('names'),apply=el('apply'),spin=el('spin'),copy=el('copy');
 cats.forEach((c,i)=>category.add(new Option(c,i)));
 category.value=cat;
@@ -468,14 +469,18 @@ apply.onclick=()=>{
     names.focus();
     return;
   }
-  if(JSON.stringify(entries)===JSON.stringify(d.names)){setup.open=false;if(entries.length)queueDrawSync();return}
   const removed=d.names.some(name=>!entries.includes(name));
   if(removed&&drawSyncing)return alert('Tunggu daftar selesai dikirim.');
   if((d.publishedNames || []).some(name=>!entries.includes(name)))return alert('Peserta ini sudah masuk ke rekap. Koreksi melalui tab Undian dan Penilaian di Google Sheets.');
   const reset=d.draw.some(name=>!entries.includes(name));
   if(reset&&!confirm('Ganti daftar dan hapus hasil undian di perangkat ini?'))return;
-  data[cat]={...d,names:entries,draw:reset?[]:d.draw};
-  save();angle=0;render();queueDrawSync();
+  d.names=entries;
+  if (reset) d.draw=[];
+  names.value=entries.join('\n');
+  save();
+  void queueDrawSync();
+  angle=0;
+  update();
 };
 spin.onclick=start;
 copy.onclick=async()=>{
@@ -499,13 +504,17 @@ function displayDrawName(entry) {
   return parts ? parts[0] + ' · Kelas ' + parts[1] : entry;
 }
 
+function drawParticipantKey([category, name, className]) {
+  return JSON.stringify([category, String(name).trim().normalize('NFC').toLowerCase(), String(className).trim().toUpperCase()]);
+}
+
 function drawEntries(index, names = data[index].names, order = data[index].draw) {
   if (!names.length) throw new Error('Isi daftar peserta atau tim terlebih dahulu.');
   const distinct = new Set();
   return names.map((entry, row) => {
     const participant = parseDrawName(entry);
     if (!participant) throw new Error('Periksa baris ' + (row + 1) + '. Pilih kelas atau tulis Nama | Kelas.');
-    const id = JSON.stringify([participant[0].normalize('NFC').toLowerCase(), participant[1]]);
+    const id = drawParticipantKey([cats[index], ...participant]);
     if (distinct.has(id)) throw new Error('Nama dan kelas ganda pada baris ' + (row + 1) + '.');
     distinct.add(id);
     return [cats[index], ...participant, order.indexOf(entry) + 1 || ''];
@@ -514,8 +523,14 @@ function drawEntries(index, names = data[index].names, order = data[index].draw)
 
 function showDrawStatus() {
   if (!el('drawStatus')) return;
+  const syncing = activeDrawSync === cat || drawPending.has(cat);
   el('drawStatus').textContent = drawStatuses[cat];
-  el('retryDraw').hidden = !presenterCode || !drawFailed.has(cat);
+  el('apply').disabled = busy || syncing;
+  el('apply').textContent = syncing ? 'Menyimpan…' : 'Simpan daftar';
+  el('retryDraw').hidden = !presenterCode || syncing || !drawFailed.has(cat);
+  const link = el('openJudgeRoster');
+  link.href = '?mode=juri&' + new URLSearchParams({cabang: cats[cat]});
+  link.hidden = syncing || drawFailed.has(cat) || confirmedDrawNames.get(cat) !== data[cat].names.join('\n');
 }
 
 function presenterLoginView(message = '') {
@@ -545,6 +560,7 @@ function presenterLoginView(message = '') {
 function expirePresenterSession() {
   presenterCode = '';
   busy = false;
+  confirmedDrawNames.clear();
   announcedAwards = [];
   slide = -2;
   presenterLoginView('Akses Presenter berakhir. Masuk lagi untuk melanjutkan.');
@@ -591,6 +607,7 @@ async function queueDrawSync(categories = [cat]) {
   try {
     for (const index of drawPending) {
       drawPending.delete(index);
+      activeDrawSync = index;
       try {
         const entries = drawEntries(index);
         const submittedNames = [...data[index].names];
@@ -606,15 +623,35 @@ async function queueDrawSync(categories = [cat]) {
         if (!result.ok) throw new Error('Daftar belum masuk ke Sheets. Coba sinkronkan lagi.');
         data[index].publishedNames = [...new Set([...(data[index].publishedNames || []), ...submittedNames])];
         save();
+        const snapshot = submittedNames.join('\n');
+        if (confirmedDrawNames.get(index) !== snapshot) {
+          const roster = await postJudgeRequest({action: 'load', code});
+          if (code !== presenterCode) return;
+          if (roster.error === 'invalid_code') {
+            expirePresenterSession();
+            return;
+          }
+          const loaded = new Set((roster.values || []).map(drawParticipantKey));
+          if (!roster.ok || roster.drawWarning || entries.some(entry => !loaded.has(drawParticipantKey(entry)))) {
+            throw new Error('Form Penilaian belum menerima semua nama. Coba sinkronkan lagi.');
+          }
+          confirmedDrawNames.set(index, snapshot);
+        }
         try { localStorage.setItem(rosterUpdateKey, String(Date.now())); } catch {}
-        if (!drawPending.has(index)) drawStatuses[index] = submittedNames.length + ' peserta atau tim tersedia di Form Penilaian.';
+        drawFailed.delete(index);
+        if (!drawPending.has(index)) {
+          drawStatuses[index] = submittedNames.length + ' peserta atau tim tersedia di Form Penilaian.';
+          if (cat === index && el('names')?.value === data[index].names.join('\n')) el('setup').open = false;
+        }
       } catch (error) {
         drawFailed.add(index);
         drawStatuses[index] = error.message;
       }
+      activeDrawSync = null;
       showDrawStatus();
     }
   } finally {
+    activeDrawSync = null;
     drawSyncing = false;
     showDrawStatus();
   }
@@ -668,7 +705,8 @@ const rubrics = [
 ];
 const artsTieRule = 'Jika seri, bandingkan rata-rata C1, C2, C3, lalu C4. Jika masih seri, ketua juri dan pelaksana menetapkan keputusan tertulis.';
 const query = new URLSearchParams(location.search);
-let accessCode = '', rows = [], timeout, pulling = false;
+let accessCode = '', rows = [], timeout, pulling = false, rosterRefreshPending = false;
+let judgeCategoryPicked = false;
 let sampleMode = false, sampleScores = {}, sheetAuthorized = false;
 let pending = {}, sending = false, saveRequested = false, scoresSaved = false, selectedRow = '', saveError = '', lastSync = '';
 let biblePodiumDraft = null;
@@ -715,12 +753,21 @@ async function api(action, changes) {
 async function pull() {
   if (!accessCode || pulling || sending) return;
   pulling = true;
+  rosterRefreshPending = false;
   try {
     const result = await api('load');
     sampleMode = false;
     sheetAuthorized = true;
     updateFormAccess();
     rows = scoringRows(result.values || []);
+    if (!judgeCategoryPicked && rows.length) {
+      const category = el('judgeCategory');
+      const firstAvailable = cats.findIndex(name => rows.some(row => row.cells[0] === name));
+      if (firstAvailable >= 0) {
+        category.value = String(firstAvailable);
+        judgeCategoryPicked = true;
+      }
+    }
     lastSync = 'pukul ' + new Date().toLocaleTimeString('id-ID');
     saveError = result.drawWarning ? 'Sebagian daftar dari Undian belum tersalin. Hubungi panitia.' : '';
     if (el('judgeParticipant')) populateParticipants();
@@ -728,7 +775,8 @@ async function pull() {
   finally {
     pulling = false;
     showStatus();
-    if (saveRequested) void flush();
+    if (rosterRefreshPending) void pull();
+    else if (saveRequested) void flush();
   }
 }
 function validQueuedEntry(cell, job) {
@@ -795,6 +843,7 @@ function disconnect() {
   lastSync = '';
   saveError = '';
   saveRequested = false;
+  rosterRefreshPending = false;
   scoresSaved = false;
   selectedRow = '';
   biblePodiumDraft = null;
@@ -1078,7 +1127,7 @@ function judgeView() {
     biblePodiumDraft.winners = [...el('bibleWinners').querySelectorAll('select')].map(select => select.value);
     el('bibleSaveStatus').textContent = '';
   };
-  el('refreshRoster').onclick = pull;
+  el('refreshRoster').onclick = refreshJudgeRoster;
   el('saveScores').onclick = () => {
     const invalid = [...el('scoreFields').querySelectorAll('input')].find(input => !input.checkValidity());
     if (invalid) {
@@ -1126,9 +1175,12 @@ function judgeView() {
   };
   updateFormAccess();
   cats.forEach((c, i) => el('judgeCategory').add(new Option(c, i)));
+  const requestedCategory = cats.indexOf(query.get('cabang'));
+  judgeCategoryPicked = requestedCategory >= 0;
+  if (judgeCategoryPicked) el('judgeCategory').value = String(requestedCategory);
   const juror = Number(query.get('juri'));
   if (juror >= 1 && juror <= 3) el('judgeRole').value = String(juror - 1);
-  el('judgeCategory').onchange = () => { selectedRow = ''; populateParticipants(); };
+  el('judgeCategory').onchange = () => { judgeCategoryPicked = true; selectedRow = ''; populateParticipants(); };
   el('judgeRole').onchange = () => showScore(true);
   el('judgeParticipant').onchange = () => showScore(true);
   showStatus();
@@ -1138,11 +1190,16 @@ function judgeView() {
     if (Object.keys(pending).length) await flush();
   }, 8000);
   window.addEventListener('storage', event => {
-    if (event.key === rosterUpdateKey && sheetAuthorized) void pull();
+    if (event.key === rosterUpdateKey) refreshJudgeRoster();
   });
   document.addEventListener('visibilitychange', async () => {
     if (!document.hidden && sheetAuthorized) { await pull(); await flush(); }
   });
+}
+function refreshJudgeRoster() {
+  if (!accessCode) return;
+  rosterRefreshPending = true;
+  void pull();
 }
 function rulesView() {
   page.className = 'rules';
