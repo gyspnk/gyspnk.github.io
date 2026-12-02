@@ -14,6 +14,8 @@ Presenter dan Form Penilaian memakai kode bersama dari `JUDGE_ACCESS_CODE`. Peme
 2. Peserta yang disimpan dikirim ke tab **Undian** dan tersedia di Form Penilaian sebelum roda diputar. Penambahan peserta dan hasil putaran berikutnya otomatis dikirim selama sesi Presenter aktif.
 3. Jika daftar diisi langsung di tab **Undian**, masukkan cabang, nama, dan kelas di A–C. Nomor undian di D boleh kosong. Form Penilaian menarik peserta baru saat membaca ulang rekap.
 
+Presenter membaca nama dan nomor langsung dari tab **Undian** saat masuk. Jika ada daftar yang masih tertinggal di perangkat dari versi lama, tombol **Pulihkan draf lama** membukanya di editor untuk diperiksa dan disimpan. **Simpan daftar** menambahkan peserta, dan koreksi peserta yang sudah tercatat dilakukan pada tab rekap sebelum penilaian dimulai.
+
 Pengiriman ulang mencocokkan cabang, nama, dan kelas. Nomor yang sudah tercatat dilindungi dari penimpaan. Peserta baru ditambahkan di bawah data yang ada, sehingga nomor baris untuk nilai tetap sama. Koreksi entri yang sudah tersambung melalui tab **Undian** dan **Penilaian** sebelum penilaian dimulai.
 
 Di bagian pengumuman Presenter, **Ambil hasil juri** menggunakan sesi Presenter untuk membaca hasil terbaru dari Sheets.

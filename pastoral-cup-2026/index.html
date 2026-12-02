@@ -43,28 +43,27 @@ const events=[
 ['10.10–11.00','Ranking 1 Alkitab','Semua peserta mulai bersama. Pilih A, B, atau C dan angkat jawaban serentak saat aba-aba.','10.10 Arahan dan contoh · 10.15 Eliminasi · 10.45 Penentu atau verifikasi · 10.55 Waktu cadangan'],
 ['11.00–11.30','Verifikasi hasil dan persiapan hadiah','Periksa kelengkapan nilai tiga juri untuk lomba seni dan selesaikan seri sebelum mengesahkan hasil.','Untuk Juara Umum, peringkat 1 / 2 / 3 / 4 dan seterusnya bernilai 100 / 75 / 50 / 25. Jumlahkan satu poin tertinggi tiap kelas dari setiap cabang.'],
 ['11.30–12.00','Pengumuman juara lomba dan Juara Umum','']];
-const cats=['Vokal solo','Dance beregu','Vokal grup rohani','Ranking 1 Alkitab'],key='pastoral-cup-2026-k5-9-v1',el=id=>document.getElementById(id);
+const cats=['Vokal solo','Dance beregu','Vokal grup rohani','Ranking 1 Alkitab'],el=id=>document.getElementById(id);
 const performanceCategories = {3: 0, 4: 1, 6: 2};
 const awardIntroSlide = events.length - 1;
-let data=cats.map(()=>({names:[],draw:[]})),slide=-2,cat=0,busy=false,angle=0;
+let data=presenterRoster([]),slide=-2,cat=0,busy=false;
 let performanceIndex = 0;
 let announcedAwards = [];
 let awardRevealed = false;
-let presenterCode = '', drawSyncing = false, activeDrawSync = null;
-const drawPending = new Set(), drawFailed = new Set(), drawStatuses = cats.map(() => '');
-const confirmedDrawNames = new Map();
+let presenterCode = '', rosterReading = false, rosterRevision = 0;
+let drawAction = '', drawStatus = '', retryDrawAction = null;
+const drawDrafts = new Map();
 const rosterUpdateKey = 'pastoral-cup-roster-update';
 const rekapUrl = 'https://docs.google.com/spreadsheets/d/11JQ4Gg_d6y9_a7Eg-2Z05F4cx-pfW0NTXyGq0Vu8Y_8/edit#gid=2026';
-try{const d=JSON.parse(localStorage.getItem(key));if(Array.isArray(d)&&d.length===4&&d.every(x=>Array.isArray(x.names)&&Array.isArray(x.draw)))data=d}catch{}
-function save(){try{localStorage.setItem(key,JSON.stringify(data))}catch{alert('Browser tidak dapat menyimpan hasil. Salin rekap sebelum menutup halaman.')}}
 
 function go(i, fromEnd = false) {
-  if (busy || !presenterCode) return;
+  if (busy || drawAction || !presenterCode) return;
   slide = Math.max(-2, Math.min(awardIntroSlide + announcedAwards.length, i));
   awardRevealed = fromEnd && slide > awardIntroSlide;
   const order = data[performanceCategories[slide]]?.draw;
   performanceIndex = fromEnd && order?.length ? order.length - 1 : 0;
   render();
+  void refreshPresenterRoster();
 }
 
 function step(direction) {
@@ -87,15 +86,17 @@ function step(direction) {
 function renderPerformance(order) {
   const entry = order[performanceIndex];
   const participant = parseDrawName(entry);
-  el('performanceNumber').textContent = 'Urutan tampil ' + (performanceIndex + 1) + ' dari ' + order.length;
+  const number = data[performanceCategories[slide]].numbers[performanceIndex];
+  el('performanceNumber').textContent = 'Urutan tampil ' + number + (number <= order.length ? ' dari ' + order.length : '');
   el('performanceName').textContent = participant ? participant[0] : entry;
   el('performanceClass').textContent = participant ? 'Kelas ' + participant[1] : '';
   el('performanceClass').hidden = !participant;
 
   const recap = el('performanceRecap');
   recap.replaceChildren();
-  for (const previousEntry of order.slice(0, performanceIndex)) {
+  for (const [index, previousEntry] of order.slice(0, performanceIndex).entries()) {
     const item = document.createElement('li');
+    item.value = data[performanceCategories[slide]].numbers[index];
     item.textContent = displayDrawName(previousEntry);
     recap.append(item);
   }
@@ -438,8 +439,9 @@ function render() {
       </div><figure class="session-art"><img src="perlengkapan-panggung.webp" alt=""></figure></div>`;
     if (slide === 7 && data[3].draw.length) {
       const list = document.createElement('ol');
-      for (const name of data[3].draw) {
+      for (const [index, name] of data[3].draw.entries()) {
         const item = document.createElement('li');
+        item.value = data[3].numbers[index];
         item.textContent = displayDrawName(name);
         list.append(item);
       }
@@ -449,47 +451,92 @@ function render() {
     }
     return;
   }
-  page.innerHTML = title;
-page.innerHTML+='<div class="stage"><div class="dial"><canvas id="wheel" width="720" height="720"></canvas></div><div><select id="category" aria-label="Cabang lomba"></select><details id="setup"><summary>Daftar peserta atau tim</summary><label for="drawClass">Kelas untuk nama tanpa kelas</label><select id="drawClass"><option value="">Pilih kelas</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option></select><label for="names">Satu nama per baris. Untuk kelas campuran, tulis misalnya Benny | 5A.</label><textarea id="names" aria-describedby="drawStatus"></textarea><button id="apply">Simpan daftar</button></details><p id="drawStatus" role="status"></p><button id="retryDraw" hidden>Coba sinkronkan lagi</button><a id="openJudgeRoster" target="_blank" rel="noopener" hidden>Buka Form Penilaian cabang ini</a><p id="result" aria-live="polite"></p><button class="primary" id="spin">Putar roda</button><details><summary id="count"></summary><ol id="history"></ol></details><button id="copy">Salin rekap semua cabang</button></div></div>';
-const category=el('category'),setup=el('setup'),names=el('names'),apply=el('apply'),spin=el('spin'),copy=el('copy');
-cats.forEach((c,i)=>category.add(new Option(c,i)));
-category.value=cat;
-category.onchange=()=>{cat=Number(category.value);angle=0;render()};
-const d=data[cat];
-names.value=d.names.join('\n');
-setup.open=!d.names.length;
-apply.onclick=()=>{
-  const defaultClass = el('drawClass').value;
-  const entries = names.value.split(/\n/).map(name => name.trim()).filter(Boolean)
-    .map(name => defaultClass && !name.includes('|') ? name + ' | ' + defaultClass : name);
+  renderDraw(title);
+}
+
+function renderDraw(title) {
+  page.innerHTML = title + `<div class="stage">
+    <div class="dial"><canvas id="wheel" width="720" height="720"></canvas></div>
+    <div>
+      <select id="category" aria-label="Cabang lomba"></select>
+      <details id="setup">
+        <summary>Daftar peserta atau tim</summary>
+        <form id="drawRosterForm">
+          <label for="drawClass">Kelas untuk nama tanpa kelas</label>
+          <select id="drawClass"><option value="">Pilih kelas</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option></select>
+          <label for="names">Satu nama per baris. Untuk kelas campuran, tulis misalnya Benny | 5A.</label>
+          <textarea id="names" aria-describedby="drawStatus"></textarea>
+          <button id="apply" type="submit">Simpan daftar</button>
+          <button id="recoverDraft" type="button" hidden>Pulihkan draf lama</button>
+        </form>
+      </details>
+      <p id="drawStatus" role="status"></p>
+      <button id="refreshDraw" type="button">Muat ulang dari Sheets</button>
+      <button id="retryDraw" type="button" hidden>Coba sinkronkan lagi</button>
+      <a id="openJudgeRoster" target="_blank" rel="noopener" hidden>Buka Form Penilaian cabang ini</a>
+      <p id="result" aria-live="polite"></p>
+      <button class="primary" id="spin" type="button">Putar roda</button>
+      <details><summary id="count"></summary><ol id="history"></ol></details>
+      <button id="copy" type="button">Salin rekap semua cabang</button>
+    </div>
+  </div>`;
+  const category = el('category');
+  cats.forEach((name, index) => category.add(new Option(name, index)));
+  category.value = cat;
+  category.onchange = () => {
+    cat = Number(category.value);
+    retryDrawAction = null;
+    drawStatus = '';
+    renderDraw(title);
+  };
+  const draft = drawDrafts.get(cat);
+  const names = el('names');
+  names.value = draft?.names ?? data[cat].names.join('\n');
+  el('drawClass').value = draft?.className ?? '';
+  el('setup').open = Boolean(draft) || !data[cat].names.length;
+  el('drawRosterForm').oninput = () => {
+    drawDrafts.set(cat, {names: names.value, className: el('drawClass').value});
+    retryDrawAction = null;
+    drawStatus = '';
+    showDrawStatus();
+  };
+  el('drawRosterForm').onsubmit = submitDrawRoster;
+  const legacy = legacyDrawDraft(cat);
+  el('recoverDraft').hidden = !legacy.length;
+  el('recoverDraft').onclick = () => {
+    names.value = [...new Set([...names.value.split('\n').filter(Boolean), ...legacy])].join('\n');
+    el('drawRosterForm').oninput();
+    drawStatus = 'Draf lama dimuat. Periksa kelas, lalu tekan Simpan daftar.';
+    showDrawStatus();
+  };
+  el('spin').onclick = start;
+  el('refreshDraw').onclick = () => refreshPresenterRoster(true);
+  el('retryDraw').onclick = () => retryDrawAction?.();
+  el('copy').onclick = async () => {
+    const recap = cats.map((name, index) => name + '\n' + data[index].draw
+      .map((entry, drawIndex) => data[index].numbers[drawIndex] + '. ' + displayDrawName(entry)).join('\n')).join('\n\n');
+    try {
+      await navigator.clipboard.writeText(recap);
+      el('copy').textContent = 'Rekap tersalin';
+    } catch {
+      prompt('Salin rekap berikut', recap);
+    }
+  };
+  showDrawStatus();
+  updateDrawWheel();
+}
+
+function legacyDrawDraft(index) {
   try {
-    drawEntries(cat, entries, []);
-  } catch (error) {
-    el('drawStatus').textContent = error.message;
-    names.focus();
-    return;
+    const legacy = JSON.parse(localStorage.getItem('pastoral-cup-2026-k5-9-v1'))?.[index]?.names;
+    if (!Array.isArray(legacy)) return [];
+    const saved = new Set(data[index].names.map(entry => drawParticipantKey([cats[index], ...parseDrawName(entry)])));
+    return legacy.filter(entry => typeof entry === 'string' && entry.trim() &&
+      (!parseDrawName(entry) || !saved.has(drawParticipantKey([cats[index], ...parseDrawName(entry)]))));
+  } catch {
+    return [];
   }
-  const removed=d.names.some(name=>!entries.includes(name));
-  if(removed&&drawSyncing)return alert('Tunggu daftar selesai dikirim.');
-  if((d.publishedNames || []).some(name=>!entries.includes(name)))return alert('Peserta ini sudah masuk ke rekap. Koreksi melalui tab Undian dan Penilaian di Google Sheets.');
-  const reset=d.draw.some(name=>!entries.includes(name));
-  if(reset&&!confirm('Ganti daftar dan hapus hasil undian di perangkat ini?'))return;
-  d.names=entries;
-  if (reset) d.draw=[];
-  names.value=entries.join('\n');
-  save();
-  void queueDrawSync();
-  angle=0;
-  update();
-};
-spin.onclick=start;
-copy.onclick=async()=>{
-  const t=cats.map((c,i)=>c+'\n'+data[i].draw.map((n,j)=>(j+1)+'. '+displayDrawName(n)).join('\n')).join('\n\n');
-  try{await navigator.clipboard.writeText(t);copy.textContent='Rekap tersalin'}catch{prompt('Salin rekap berikut',t)}
-};
-el('retryDraw').onclick=()=>queueDrawSync();
-showDrawStatus();
-update()}
+}
 
 function parseDrawName(entry) {
   const match = /^([^|]+)\|\s*(?:kelas\s+)?([5-9][a-z]?)\s*$/i.exec(entry);
@@ -508,29 +555,44 @@ function drawParticipantKey([category, name, className]) {
   return JSON.stringify([category, String(name).trim().normalize('NFC').toLowerCase(), String(className).trim().toUpperCase()]);
 }
 
-function drawEntries(index, names = data[index].names, order = data[index].draw) {
+function drawEntries(index, names) {
   if (!names.length) throw new Error('Isi daftar peserta atau tim terlebih dahulu.');
   const distinct = new Set();
   return names.map((entry, row) => {
     const participant = parseDrawName(entry);
-    if (!participant) throw new Error('Periksa baris ' + (row + 1) + '. Pilih kelas atau tulis Nama | Kelas.');
+    if (!participant) throw new Error('Baris ' + (row + 1) + ' perlu nama dan kelas. Pilih kelas atau tulis Nama | Kelas.');
     const id = drawParticipantKey([cats[index], ...participant]);
     if (distinct.has(id)) throw new Error('Nama dan kelas ganda pada baris ' + (row + 1) + '.');
     distinct.add(id);
-    return [cats[index], ...participant, order.indexOf(entry) + 1 || ''];
+    return [cats[index], ...participant, ''];
+  });
+}
+
+function presenterRoster(rows) {
+  return cats.map(category => {
+    const participants = rows.filter(row => row[0] === category);
+    const ordered = participants.filter(row => Number.isInteger(row[3]) && row[3] > 0).sort((a, b) => a[3] - b[3]);
+    const entry = row => row[1] + ' | ' + row[2];
+    return {names: participants.map(entry), draw: ordered.map(entry), numbers: ordered.map(row => row[3])};
   });
 }
 
 function showDrawStatus() {
   if (!el('drawStatus')) return;
-  const syncing = activeDrawSync === cat || drawPending.has(cat);
-  el('drawStatus').textContent = drawStatuses[cat];
-  el('apply').disabled = busy || syncing;
-  el('apply').textContent = syncing ? 'Menyimpan…' : 'Simpan daftar';
-  el('retryDraw').hidden = !presenterCode || syncing || !drawFailed.has(cat);
+  const locked = busy || Boolean(drawAction);
+  el('drawStatus').textContent = drawStatus;
+  el('apply').disabled = locked;
+  el('apply').textContent = drawAction === 'save' ? 'Menyimpan…' : 'Simpan daftar';
+  for (const id of ['category', 'names', 'drawClass', 'recoverDraft', 'refreshDraw', 'retryDraw']) el(id).disabled = locked;
+  el('refreshDraw').disabled ||= rosterReading;
+  el('retryDraw').hidden = !retryDrawAction;
   const link = el('openJudgeRoster');
   link.href = '?mode=juri&' + new URLSearchParams({cabang: cats[cat]});
-  link.hidden = syncing || drawFailed.has(cat) || confirmedDrawNames.get(cat) !== data[cat].names.join('\n');
+  link.hidden = !data[cat].names.length;
+  el('spin').disabled = locked || !left().length;
+  prev.disabled = locked;
+  next.disabled = locked;
+  schedule.disabled = locked;
 }
 
 function presenterLoginView(message = '') {
@@ -560,7 +622,10 @@ function presenterLoginView(message = '') {
 function expirePresenterSession() {
   presenterCode = '';
   busy = false;
-  confirmedDrawNames.clear();
+  data = presenterRoster([]);
+  drawDrafts.clear();
+  drawStatus = '';
+  retryDrawAction = null;
   announcedAwards = [];
   slide = -2;
   presenterLoginView('Akses Presenter berakhir. Masuk lagi untuk melanjutkan.');
@@ -572,94 +637,223 @@ async function connectPresenter(event) {
   const code = input.value.trim();
   if (!code || submit.disabled) return;
   submit.disabled = true;
-  status.textContent = 'Memeriksa kode akses…';
+  status.textContent = 'Memuat daftar dari Google Sheets…';
   try {
-    const result = await postJudgeRequest({action: 'presenter_login', code});
-    if (result.error === 'invalid_code') throw new Error('Kode akses tidak cocok.');
-    if (!result.ok) throw new Error('Akses Presenter belum siap. Coba lagi.');
+    const roster = await loadPresenterRoster(code);
+    data = presenterRoster(roster.draw);
+    if (roster.drawWarning) drawStatus = drawError(roster.drawWarning);
     presenterCode = code;
     input.value = '';
     document.body.classList.remove('judging');
     document.body.classList.add('presenting');
     document.querySelector('footer').hidden = false;
     render();
-    const categories = data.flatMap((category, index) => category.names.length ? [index] : []);
-    if (categories.length) queueDrawSync(categories);
     next.focus();
   } catch (error) {
     status.textContent = error.message;
-    input.select();
   } finally {
     submit.disabled = false;
   }
 }
 
-async function queueDrawSync(categories = [cat]) {
-  if (!presenterCode) return;
-  for (const index of categories) {
-    drawPending.add(index);
-    drawFailed.delete(index);
-    drawStatuses[index] = 'Mengirim daftar ke Form Penilaian…';
+function drawError(error) {
+  return ({
+    invalid_code: 'Kode akses tidak cocok.',
+    draw_conflict: 'Nama atau nomor undian bentrok. Periksa tab Undian di Google Sheets.',
+    draw_capacity: 'Kapasitas rekap sudah penuh.',
+    bad_draw: 'Format daftar belum diterima. Periksa nama, kelas, dan jumlah peserta.',
+    service_unavailable: 'Google Sheets sedang sibuk. Coba lagi.'
+  })[error] ?? 'Google Sheets belum bisa menyimpan atau memuat daftar. Coba lagi.';
+}
+
+async function presenterRequest(action, fields, code = presenterCode) {
+  const result = await postJudgeRequest({action, code, ...fields});
+  if (!result.ok) {
+    if (result.error === 'invalid_code' && presenterCode && code === presenterCode) expirePresenterSession();
+    throw new Error(drawError(result.error));
+  }
+  return result;
+}
+
+async function loadPresenterRoster(code) {
+  const roster = await presenterRequest('load', {includeDraw: true}, code);
+  if (!Array.isArray(roster.draw) || !Array.isArray(roster.values)) {
+    throw new Error('Layanan daftar Undian belum siap. Muat ulang beberapa saat lagi.');
+  }
+  return roster;
+}
+
+async function refreshPresenterRoster(manual = false) {
+  const performanceSlide = Object.hasOwn(performanceCategories, slide) || slide === 7;
+  if (!presenterCode || (slide !== 2 && !performanceSlide) || busy || drawAction || rosterReading) return;
+  const code = presenterCode;
+  const revision = rosterRevision;
+  rosterReading = true;
+  if (manual) {
+    drawStatus = 'Memuat daftar dari Google Sheets…';
+    retryDrawAction = null;
   }
   showDrawStatus();
-  if (drawSyncing) return;
-  drawSyncing = true;
   try {
-    for (const index of drawPending) {
-      drawPending.delete(index);
-      activeDrawSync = index;
-      try {
-        const entries = drawEntries(index);
-        const submittedNames = [...data[index].names];
-        const code = presenterCode;
-        const result = await postJudgeRequest({action: 'sync_draw', code, entries});
-        if (code !== presenterCode) return;
-        if (result.error === 'invalid_code') {
-          expirePresenterSession();
-          return;
-        }
-        if (result.error === 'draw_conflict') throw new Error('Nomor atau peserta bentrok dengan tab Undian. Periksa rekap.');
-        if (result.error === 'draw_capacity') throw new Error('Kapasitas rekap sudah penuh.');
-        if (!result.ok) throw new Error('Daftar belum masuk ke Sheets. Coba sinkronkan lagi.');
-        data[index].publishedNames = [...new Set([...(data[index].publishedNames || []), ...submittedNames])];
-        save();
-        const snapshot = submittedNames.join('\n');
-        if (confirmedDrawNames.get(index) !== snapshot) {
-          const roster = await postJudgeRequest({action: 'load', code});
-          if (code !== presenterCode) return;
-          if (roster.error === 'invalid_code') {
-            expirePresenterSession();
-            return;
-          }
-          const loaded = new Set((roster.values || []).map(drawParticipantKey));
-          if (!roster.ok || roster.drawWarning || entries.some(entry => !loaded.has(drawParticipantKey(entry)))) {
-            throw new Error('Form Penilaian belum menerima semua nama. Coba sinkronkan lagi.');
-          }
-          confirmedDrawNames.set(index, snapshot);
-        }
-        try { localStorage.setItem(rosterUpdateKey, String(Date.now())); } catch {}
-        drawFailed.delete(index);
-        if (!drawPending.has(index)) {
-          drawStatuses[index] = submittedNames.length + ' peserta atau tim tersedia di Form Penilaian.';
-          if (cat === index && el('names')?.value === data[index].names.join('\n')) el('setup').open = false;
-        }
-      } catch (error) {
-        drawFailed.add(index);
-        drawStatuses[index] = error.message;
-      }
-      activeDrawSync = null;
-      showDrawStatus();
+    const roster = await loadPresenterRoster(code);
+    if (code !== presenterCode || revision !== rosterRevision || drawAction || busy) return;
+    const updated = presenterRoster(roster.draw);
+    const changed = JSON.stringify(data) !== JSON.stringify(updated);
+    const current = data[performanceCategories[slide]]?.draw[performanceIndex];
+    data = updated;
+    if (roster.drawWarning || manual) {
+      drawStatus = roster.drawWarning ? drawError(roster.drawWarning) : 'Daftar diperbarui dari Google Sheets.';
     }
+    if (slide === 2 && el('names') && changed) {
+      if (!drawDrafts.has(cat)) el('names').value = data[cat].names.join('\n');
+      updateDrawWheel();
+    } else if (changed && (Object.hasOwn(performanceCategories, slide) || slide === 7)) {
+      const order = data[performanceCategories[slide]]?.draw;
+      if (order) {
+        const index = order.indexOf(current);
+        performanceIndex = index < 0 ? Math.max(0, Math.min(performanceIndex, order.length - 1)) : index;
+      }
+      render();
+    }
+  } catch (error) {
+    if (manual && code === presenterCode) drawStatus = error.message;
   } finally {
-    activeDrawSync = null;
-    drawSyncing = false;
+    rosterReading = false;
     showDrawStatus();
   }
 }
-function left(){return data[cat].names.filter(n=>!data[cat].draw.includes(n))}
-function paint(a,rot){const ctx=el('wheel').getContext('2d'),num=a.length||1,step=2*Math.PI/num;ctx.clearRect(0,0,720,720);ctx.save();ctx.translate(360,360);ctx.rotate(rot-Math.PI/2);for(let i=0;i<num;i++){ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,344,i*step,(i+1)*step);ctx.closePath();ctx.fillStyle=['#28564a','#edbd68','#994731','#efe5c9'][i%4];ctx.fill();ctx.strokeStyle='#183f36';ctx.lineWidth=2;ctx.stroke();ctx.save();ctx.rotate((i+.5)*step);ctx.fillStyle=i%2?'#143d35':'#fffbea';ctx.font='bold '+Math.max(12,Math.min(29,650/num))+'px system-ui';ctx.textAlign='right';const name=a[i];if(name)ctx.fillText(name.length>24?name.slice(0,22)+'…':name,320,7,235);ctx.restore()}ctx.restore();ctx.beginPath();ctx.arc(360,360,47,0,7);ctx.fillStyle='#113d33';ctx.fill();ctx.fillStyle='#ffdf91';ctx.textAlign='center';ctx.font='bold 24px Georgia';ctx.fillText('PC',360,368)}
-function update(){const result=el('result'),count=el('count'),history=el('history'),spin=el('spin');const d=data[cat],a=left(),label=cat===3?'Posisi':'Urutan tampil';result.textContent=d.draw.length?label+' '+d.draw.length+' · '+displayDrawName(d.draw.at(-1)):'Siap menentukan '+label.toLowerCase();count.textContent='Hasil undian ('+d.draw.length+'/'+d.names.length+')';history.replaceChildren();for(const n of d.draw){let li=document.createElement('li');li.textContent=displayDrawName(n);history.append(li)}spin.disabled=!a.length;spin.textContent=a.length?'Putar untuk nomor '+(d.draw.length+1):d.names.length?'Undian selesai':'Isi daftar dahulu';paint(a,angle)}
-function start(){const category=el('category'),setup=el('setup'),apply=el('apply'),spin=el('spin');const a=left();if(busy||!a.length)return;busy=true;setup.open=false;for(const b of [category,apply,spin,prev,next,schedule])b.disabled=true;const i=Math.floor(Math.random()*a.length),turn=2*Math.PI,target=turn*(5+(1-(i+.5)/a.length)),t=performance.now(),duration=matchMedia('(prefers-reduced-motion: reduce)').matches?80:2800;function frame(now){if(!presenterCode)return;const p=Math.min(1,(now-t)/duration);paint(a,target*(1-(1-p)**4));if(p<1)return requestAnimationFrame(frame);data[cat].draw.push(a[i]);save();busy=false;angle=0;update();paint(a,target);category.disabled=apply.disabled=prev.disabled=next.disabled=schedule.disabled=false;queueDrawSync()}requestAnimationFrame(frame)}
+
+async function writeDraw(entries) {
+  rosterRevision++;
+  const code = presenterCode;
+  await presenterRequest('sync_draw', {entries}, code);
+  try { localStorage.setItem(rosterUpdateKey, String(Date.now())); } catch {}
+  const roster = await loadPresenterRoster(code);
+  if (code !== presenterCode) return false;
+  data = presenterRoster(roster.draw);
+  const scores = new Set(roster.values.map(drawParticipantKey));
+  const saved = new Map(roster.draw.map(entry => [drawParticipantKey(entry), entry[3]]));
+  if (roster.drawWarning || entries.some(entry => {
+    const key = drawParticipantKey(entry);
+    return !scores.has(key) || !saved.has(key) || (entry[3] !== '' && entry[3] !== saved.get(key));
+  })) {
+    throw new Error('Google Sheets belum mengonfirmasi semua peserta. Coba sinkronkan lagi.');
+  }
+  return true;
+}
+
+async function submitDrawRoster(event) {
+  event?.preventDefault();
+  if (drawAction || busy || !presenterCode) return;
+  retryDrawAction = null;
+  const names = el('names').value;
+  const className = el('drawClass').value;
+  let entries;
+  try {
+    entries = drawEntries(cat, names.split(/\n/).map(name => name.trim()).filter(Boolean)
+      .map(name => className && !name.includes('|') ? name + ' | ' + className : name));
+  } catch (error) {
+    drawStatus = error.message;
+    showDrawStatus();
+    return;
+  }
+  drawDrafts.set(cat, {names, className});
+  drawAction = 'save';
+  drawStatus = 'Menyimpan daftar ke Google Sheets…';
+  showDrawStatus();
+  try {
+    if (!(await writeDraw(entries))) return;
+    drawDrafts.delete(cat);
+    el('names').value = data[cat].names.join('\n');
+    el('setup').open = false;
+    el('recoverDraft').hidden = !legacyDrawDraft(cat).length;
+    drawStatus = data[cat].names.length + ' peserta atau tim tersedia di Form Penilaian.';
+  } catch (error) {
+    if (presenterCode) {
+      drawStatus = error.message;
+      retryDrawAction = submitDrawRoster;
+    }
+  } finally {
+    drawAction = '';
+    if (el('names')) {
+      updateDrawWheel();
+      showDrawStatus();
+    }
+  }
+}
+function left() {
+  return data[cat].names.filter(name => !data[cat].draw.includes(name));
+}
+function paint(a,rot){const ctx=el('wheel').getContext('2d');if(!ctx)return;const num=a.length||1,step=2*Math.PI/num;ctx.clearRect(0,0,720,720);ctx.save();ctx.translate(360,360);ctx.rotate(rot-Math.PI/2);for(let i=0;i<num;i++){ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,344,i*step,(i+1)*step);ctx.closePath();ctx.fillStyle=['#28564a','#edbd68','#994731','#efe5c9'][i%4];ctx.fill();ctx.strokeStyle='#183f36';ctx.lineWidth=2;ctx.stroke();ctx.save();ctx.rotate((i+.5)*step);ctx.fillStyle=i%2?'#143d35':'#fffbea';ctx.font='bold '+Math.max(12,Math.min(29,650/num))+'px system-ui';ctx.textAlign='right';const name=a[i];if(name)ctx.fillText(name.length>24?name.slice(0,22)+'…':name,320,7,235);ctx.restore()}ctx.restore();ctx.beginPath();ctx.arc(360,360,47,0,7);ctx.fillStyle='#113d33';ctx.fill();ctx.fillStyle='#ffdf91';ctx.textAlign='center';ctx.font='bold 24px Georgia';ctx.fillText('PC',360,368)}
+function updateDrawWheel() {
+  const roster = data[cat];
+  const current = roster.draw.at(-1);
+  const label = cat === 3 ? 'Posisi' : 'Urutan tampil';
+  const nextNumber = (roster.numbers.at(-1) ?? 0) + 1;
+  el('result').textContent = current ? label + ' ' + (nextNumber - 1) + ' · ' + displayDrawName(current)
+    : 'Siap menentukan ' + label.toLowerCase();
+  el('count').textContent = 'Hasil undian (' + roster.draw.length + '/' + roster.names.length + ')';
+  el('history').replaceChildren();
+  for (const [index, name] of roster.draw.entries()) {
+    const item = document.createElement('li');
+    item.value = roster.numbers[index];
+    item.textContent = displayDrawName(name);
+    el('history').append(item);
+  }
+  el('spin').textContent = left().length ? 'Putar untuk nomor ' + nextNumber : roster.names.length ? 'Undian selesai' : 'Isi daftar dahulu';
+  paint(left(), 0);
+  showDrawStatus();
+}
+
+async function start() {
+  if (!presenterCode || busy || drawAction) return;
+  busy = true;
+  drawStatus = 'Memeriksa urutan di Google Sheets…';
+  retryDrawAction = null;
+  showDrawStatus();
+  try {
+    const roster = await loadPresenterRoster(presenterCode);
+    data = presenterRoster(roster.draw);
+    if (!drawDrafts.has(cat)) el('names').value = data[cat].names.join('\n');
+    if (roster.drawWarning) throw new Error(drawError(roster.drawWarning));
+    const remaining = left();
+    if (!remaining.length) {
+      drawStatus = 'Semua peserta sudah mendapat nomor undian.';
+      return;
+    }
+    const index = Math.floor(Math.random() * remaining.length);
+    const number = (data[cat].numbers.at(-1) ?? 0) + 1;
+    drawStatus = 'Menyimpan nomor undian ke Google Sheets…';
+    showDrawStatus();
+    if (!(await writeDraw([[cats[cat], ...parseDrawName(remaining[index]), number]]))) return;
+    el('setup').open = false;
+    await animateDraw(remaining, index);
+    drawStatus = 'Nomor ' + number + ' tersimpan di Google Sheets.';
+  } catch (error) {
+    if (presenterCode) {
+      drawStatus = error.message;
+      retryDrawAction = () => refreshPresenterRoster(true);
+    }
+  } finally {
+    busy = false;
+    if (el('wheel')) updateDrawWheel();
+  }
+}
+
+function animateDraw(entries, index) {
+  const started = performance.now();
+  const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 80 : 2800;
+  const target = 2 * Math.PI * (6 - (index + .5) / entries.length);
+  return new Promise(resolve => {
+    function frame(now) {
+      const progress = Math.min(1, (now - started) / duration);
+      paint(entries, target * (1 - (1 - progress) ** 4));
+      if (progress < 1) requestAnimationFrame(frame);
+      else resolve();
+    }
+    requestAnimationFrame(frame);
+  });
+}
 prev.onclick = () => step(-1);
 next.onclick = () => step(1);
 schedule.onclick = () => go(-1);
@@ -726,9 +920,11 @@ function showStatus(message) {
         : judgeApi ? 'Masukkan kode akses dari panitia.' : 'Akses juri sedang disiapkan oleh panitia.');
 }
 async function postJudgeRequest(payload) {
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const requestTimeout = controller && setTimeout(() => controller.abort(), 20000);
   try {
     const response = await fetch(judgeApi, {
-      signal: AbortSignal.timeout(20000),
+      signal: controller?.signal,
       method: 'POST',
       headers: {'Content-Type': 'text/plain;charset=UTF-8'},
       body: JSON.stringify(payload)
@@ -737,6 +933,8 @@ async function postJudgeRequest(payload) {
     return await response.json();
   } catch {
     throw new Error('Layanan penilaian belum bisa dijangkau. Silakan coba lagi.');
+  } finally {
+    clearTimeout(requestTimeout);
   }
 }
 async function api(action, changes) {
@@ -1301,6 +1499,13 @@ if (judgingMode) {
   judgeLink.target = '_blank';
   judgeLink.rel = 'noopener';
   nav.append(judgeLink);
+  setInterval(() => { if (!document.hidden) void refreshPresenterRoster(); }, 8000);
+  window.addEventListener('storage', event => {
+    if (event.key === rosterUpdateKey) void refreshPresenterRoster();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) void refreshPresenterRoster();
+  });
 } else {
   homeView();
 }

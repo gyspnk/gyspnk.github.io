@@ -37,7 +37,9 @@ function doPost(event) {
       const drawWarning = draw && draw.getLastRow() >= FIRST_ROW ? syncDraw(draw, sheet, []).error : undefined;
       const lastRow = Math.min(sheet.getLastRow(), LAST_ROW);
       const values = lastRow < FIRST_ROW ? [] : sheet.getRange(FIRST_ROW, 1, lastRow - FIRST_ROW + 1, 19).getValues();
-      return reply({ok: true, values, drawWarning});
+      if (request.includeDraw === true && !draw) return reply({error: 'not_configured'});
+      const drawRows = request.includeDraw === true ? occupiedRows(draw, 4).map(parseDrawRow).filter(Boolean) : undefined;
+      return reply({ok: true, values, drawWarning, draw: drawRows});
     }
     return reply(saveChanges(sheet, request.changes));
   } catch (error) {
