@@ -153,10 +153,15 @@ body.presenting .hero { min-height: clamp(420px, 72vh, 780px); }
 }
 #awardSetup::backdrop { background: #102a25b3; }
 #awardSetupTitle { font-size: 1.8rem; }
+.award-login { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.award-login label { flex-basis: 100%; font-weight: 650; }
+.award-login input { flex: 1 1 165px; }
+#awardLoadStatus:not(:empty) { margin-top: 10px; color: var(--muted); }
 #awardInputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 12px; margin: 16px 0; }
 #awardInputs fieldset { min-width: 0; border: 1px solid var(--rule); }
 #awardInputs legend { font-weight: 700; }
 #awardInputs label { display: grid; gap: 4px; font-size: .9rem; margin: 4px 0 8px; }
+#awardInputs p { margin: 4px 0; overflow-wrap: anywhere; }
 .award-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .award-reveal {
   display: grid;

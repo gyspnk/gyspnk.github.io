@@ -9,7 +9,7 @@
   <meta property="og:description" content="Grow in Christ, Be a Blessing! · Selasa, 8 Desember 2026">
   <meta property="og:image" content="https://gyspnk.github.io/pastoral-cup-2026/latihan-panggung.webp">
   <title>Pastoral Cup 2026 · Kelas 5–9</title>
-  <link rel="stylesheet" href="school-program.css?v=6">
+  <link rel="stylesheet" href="school-program.css?v=7">
 </head>
 <body>
 <main>
@@ -46,27 +46,18 @@ const events=[
 const cats=['Vokal solo','Dance beregu','Vokal grup rohani','Ranking 1 Alkitab'],key='pastoral-cup-2026-k5-9-v1',el=id=>document.getElementById(id);
 const performanceCategories = {3: 0, 4: 1, 6: 2};
 const awardIntroSlide = events.length - 1;
-const awardKey = 'pastoral-cup-2026-k5-9-awards-v1';
-const awardSlots = cats.flatMap(category => [3, 2, 1].map(rank => ({category, title: 'Juara ' + rank})));
-awardSlots.push({category: '', title: 'Juara Umum'});
 let data=cats.map(()=>({names:[],draw:[]})),slide=-2,cat=0,busy=false,angle=0;
 let performanceIndex = 0;
-let awardNames = [];
-let awardSaveStatus = '';
+let announcedAwards = [];
+let awardRevealed = false;
 let drawCode = '', drawSyncing = false, drawDirty = false, drawStatus = '';
 try{const d=JSON.parse(localStorage.getItem(key));if(Array.isArray(d)&&d.length===4&&d.every(x=>Array.isArray(x.names)&&Array.isArray(x.draw)))data=d}catch{}
-try {
-  const saved = JSON.parse(localStorage.getItem(awardKey));
-  if (Array.isArray(saved)) awardNames = awardSlots.map((_, index) => typeof saved[index] === 'string' ? saved[index].trim() : '');
-} catch {}
 function save(){try{localStorage.setItem(key,JSON.stringify(data))}catch{alert('Browser tidak dapat menyimpan hasil. Salin rekap sebelum menutup halaman.')}}
-function awardSlides() {
-  return awardSlots.map((slot, index) => ({...slot, name: awardNames[index]})).filter(slot => slot.name);
-}
 
 function go(i, fromEnd = false) {
   if (busy) return;
-  slide = Math.max(-2, Math.min(awardIntroSlide + awardSlides().length, i));
+  slide = Math.max(-2, Math.min(awardIntroSlide + announcedAwards.length, i));
+  awardRevealed = fromEnd && slide > awardIntroSlide;
   const order = data[performanceCategories[slide]]?.draw;
   performanceIndex = fromEnd && order?.length ? order.length - 1 : 0;
   render();
@@ -74,6 +65,11 @@ function go(i, fromEnd = false) {
 
 function step(direction) {
   if (busy || (direction < 0 && prev.disabled) || (direction > 0 && next.disabled)) return;
+  if (slide > awardIntroSlide && awardRevealed === (direction < 0)) {
+    awardRevealed = !awardRevealed;
+    render();
+    return;
+  }
   const order = data[performanceCategories[slide]]?.draw;
   const nextIndex = performanceIndex + direction;
   if (order && nextIndex >= 0 && nextIndex < order.length) {
@@ -102,98 +98,279 @@ function renderPerformance(order) {
   el('performanceEmpty').hidden = performanceIndex > 0;
 }
 
+function calculateAwards(values, decisions) {
+  const roster = Object.fromEntries(cats.map(category => [category, []]));
+  for (const [index, cells] of values.entries()) {
+    if (cells.slice(0, 17).every(value => value === '' || value == null)) continue;
+    if (!Object.hasOwn(roster, cells[0])) {
+      return {categories: [], slides: [], overall: {message: 'Ada baris dengan cabang yang tidak dikenal. Periksa tab Penilaian.'}};
+    }
+    roster[cells[0]].push({
+      id: String(index + 2),
+      name: String(cells[1] ?? '').trim(),
+      className: String(cells[2] ?? '').trim().toUpperCase(),
+      scores: cells.slice(3, 15),
+      bibleRank: cells[16]
+    });
+  }
+  const categories = cats.map((category, index) =>
+    rankAwardCategory(category, roster[category], index === 3, decisions));
+  const overall = rankOverallClass(categories, decisions);
+  const slides = categories.flatMap(category => category.podium
+    .map((participant, index) => ({...participant, category: category.name, title: 'Juara ' + (index + 1)}))
+    .reverse());
+  if (overall.winner) slides.push({title: 'Juara Umum', name: overall.winner.name});
+  return {categories, overall, slides};
+}
+
+function rankAwardCategory(name, participants, isBible, decisions) {
+  const result = {name, podium: [], rankings: [], choices: [], message: ''};
+  const keys = new Set(participants.map(({name, className}) =>
+    JSON.stringify([name.normalize('NFC').toLowerCase(), className])));
+  if (!participants.length) return {...result, message: 'Daftar peserta kosong.'};
+  if (keys.size !== participants.length ||
+      participants.some(person => !person.name || !/^[5-9][A-Z]?$/.test(person.className))) {
+    return {...result, message: 'Periksa nama, kelas, atau peserta ganda di tab Penilaian.'};
+  }
+
+  const complete = isBible
+    ? person => Number.isInteger(person.bibleRank) && person.bibleRank > 0
+    : person => person.scores.length === 12 &&
+      person.scores.every(value => Number.isInteger(value) && value >= 0 && value <= 100);
+  const missing = participants.filter(person => !complete(person)).length;
+  if (missing) {
+    return {...result, message: missing + (isBible ? ' peserta belum memiliki peringkat akhir.' : ' peserta belum lengkap nilainya dari tiga juri.')};
+  }
+
+  const ordered = participants.map(person => {
+    if (isBible) return {...person, order: [-person.bibleRank]};
+    const totals = weights.map((_, i) => person.scores[i] + person.scores[i + 4] + person.scores[i + 8]);
+    const weighted = totals.reduce((sum, score, i) => sum + score * weights[i], 0);
+    return {...person, order: [weighted, ...totals]};
+  }).sort((a, b) => a.order.reduce((difference, score, i) => difference || b.order[i] - score, 0));
+
+  const groups = [];
+  for (const person of ordered) {
+    const previous = groups.at(-1);
+    if (previous && person.order.every((score, i) => score === previous[0].order[i])) previous.push(person);
+    else groups.push([person]);
+  }
+  let start = 0;
+  if (isBible) {
+    const dense = groups.every((group, index) => group[0].bibleRank === index + 1);
+    const sequential = groups.every(group => {
+      const matches = group[0].bibleRank === start + 1;
+      start += group.length;
+      return matches;
+    });
+    if (!dense && !sequential) return {...result, message: 'Periksa urutan peringkat akhir Ranking 1 di tab Penilaian.'};
+  }
+
+  for (const group of groups) {
+    const firstRank = result.rankings.length + 1;
+    if (group.length === 1 || firstRank > 3) {
+      result.rankings.push(...group);
+      continue;
+    }
+    const selected = [];
+    for (let rank = firstRank; rank <= Math.min(firstRank + group.length - 1, 3); rank++) {
+      const choice = {id: 'award-tie-' + cats.indexOf(name) + '-' + rank, label: 'Juara ' + rank, candidates: group};
+      result.choices.push(choice);
+      const winner = group.find(person => person.id === decisions.get(choice.id));
+      if (winner && !selected.includes(winner)) selected.push(winner);
+    }
+    result.rankings.push(...selected, ...group.filter(person => !selected.includes(person)));
+  }
+  const picks = result.choices.map(choice => decisions.get(choice.id));
+  if (picks.includes(undefined) || new Set(picks).size !== picks.length) {
+    return {...result, rankings: [], message: 'Tentukan hasil seri podium sesuai keputusan panitia.'};
+  }
+  result.podium = result.rankings.slice(0, 3);
+  return result;
+}
+
+function rankOverallClass(categories, decisions) {
+  if (categories.some(category => !category.rankings.length)) {
+    return {message: 'Menunggu hasil lengkap dari empat cabang.'};
+  }
+  const totals = new Map();
+  for (const {rankings} of categories) {
+    const best = new Map();
+    for (const [index, person] of rankings.entries()) {
+      const grade = person.className[0];
+      if (!best.has(grade)) best.set(grade, [100, 75, 50][index] ?? 25);
+    }
+    for (const [grade, points] of best) totals.set(grade, (totals.get(grade) ?? 0) + points);
+  }
+  const standings = [...totals].map(([id, points]) => ({id, name: 'Kelas ' + id, points}))
+    .sort((a, b) => b.points - a.points || Number(a.id) - Number(b.id));
+  const leaders = standings.filter(item => item.points === standings[0].points);
+  if (leaders.length === 1) return {standings, winner: leaders[0]};
+  const choice = {id: 'award-tie-overall', label: 'Kelas pemenang', candidates: leaders};
+  const winner = leaders.find(item => item.id === decisions.get(choice.id));
+  return {standings, choice, winner, message: 'Total poin seri. Pilih sesuai keputusan panitia.'};
+}
+
+function renderAwardReview({categories, overall}, decisions, refresh) {
+  const inputs = el('awardInputs');
+  inputs.replaceChildren();
+
+  function group(title) {
+    const fieldset = document.createElement('fieldset');
+    const legend = document.createElement('legend');
+    legend.textContent = title;
+    fieldset.append(legend);
+    inputs.append(fieldset);
+    return fieldset;
+  }
+  function message(parent, text) {
+    if (!text) return;
+    const p = document.createElement('p');
+    p.textContent = text;
+    parent.append(p);
+  }
+  function choiceField(parent, {id, label, candidates}) {
+    const field = document.createElement('label');
+    field.textContent = label;
+    const select = document.createElement('select');
+    select.id = id;
+    select.add(new Option('Pilih', ''));
+    for (const person of candidates) {
+      const caption = person.className ? person.name + ' · Kelas ' + person.className : person.name;
+      select.add(new Option(caption, person.id));
+    }
+    select.value = decisions.get(id) ?? '';
+    select.onchange = () => {
+      if (select.value) decisions.set(id, select.value);
+      else decisions.delete(id);
+      if (id !== 'award-tie-overall') decisions.delete('award-tie-overall');
+      refresh(id);
+    };
+    field.append(select);
+    parent.append(field);
+  }
+
+  for (const category of categories) {
+    const parent = group(category.name);
+    message(parent, category.message);
+    for (const choice of category.choices) choiceField(parent, choice);
+    for (const [index, person] of category.podium.entries()) {
+      message(parent, 'Juara ' + (index + 1) + ' · ' + person.name + ' · Kelas ' + person.className);
+    }
+  }
+  const parent = group('Juara Umum');
+  for (const item of overall.standings ?? []) message(parent, item.name + ' · ' + item.points + ' poin');
+  if (!overall.winner) message(parent, overall.message);
+  if (overall.choice) choiceField(parent, overall.choice);
+}
+
 function renderAwardIntro() {
   page.innerHTML = `<div class="session-copy">
     <p class="slide-time">${events[awardIntroSlide][0]} WIB</p>
     <h2>${events[awardIntroSlide][1]}</h2>
     <div class="award-setup">
-      <button type="button" id="editAwards">Isi hasil juara</button>
+      <button type="button" id="editAwards">Ambil hasil juri</button>
       <p id="awardSaveStatus" role="status"></p>
     </div>
   </div>
   <dialog id="awardSetup" aria-labelledby="awardSetupTitle">
-    <form id="awardForm">
+    <form id="awardLoad">
       <h3 id="awardSetupTitle">Hasil juara</h3>
-      <p>Masukkan hasil yang sudah disahkan panitia. Entri kosong dilewati saat pengumuman.</p>
-      <div id="awardInputs"></div>
-      <div class="row award-actions">
-        <button type="button" id="cancelAwards">Batal</button>
-        <button type="submit" class="primary">Simpan hasil</button>
+      <div class="award-login">
+        <label for="awardCode">Kode akses juri</label>
+        <input id="awardCode" type="password" autocomplete="off" maxlength="64" required>
+        <button id="awardFetch" type="submit">Ambil dari Sheets</button>
       </div>
     </form>
+    <p id="awardLoadStatus" role="status"></p>
+    <div id="awardInputs"></div>
+    <div class="award-actions">
+      <button type="button" id="cancelAwards">Tutup</button>
+      <button type="button" id="prepareAwards" class="primary" disabled>Siapkan slide</button>
+    </div>
   </dialog>`;
 
   const dialog = el('awardSetup');
-  const form = el('awardForm');
-  const inputs = el('awardInputs');
-  const groups = new Map();
-  for (const [index, {category, title}] of awardSlots.entries()) {
-    const group = category || title;
-    if (!groups.has(group)) {
-      const fieldset = document.createElement('fieldset');
-      const legend = document.createElement('legend');
-      legend.textContent = group;
-      fieldset.append(legend);
-      groups.set(group, fieldset);
-      inputs.append(fieldset);
-    }
-    const label = document.createElement('label');
-    label.textContent = category ? title : 'Kelas pemenang';
-    const input = document.createElement('input');
-    input.type = 'text';
-    input.name = 'award-' + index;
-    input.maxLength = 135;
-    input.autocomplete = 'off';
-    input.defaultValue = awardNames[index] || '';
-    input.placeholder = category ? 'Nama atau tim | Kelas' : 'Misalnya Kelas 7';
-    label.append(input);
-    groups.get(group).append(label);
-  }
-  el('awardSaveStatus').textContent = awardSaveStatus;
+  const decisions = new Map();
+  const status = el('awardLoadStatus');
+  const input = el('awardCode');
+  const fetchButton = el('awardFetch');
+  const prepare = el('prepareAwards');
+  let resultRows = [];
+
+  el('awardSaveStatus').textContent = announcedAwards.length ? 'Tekan → untuk mulai.' : '';
   el('editAwards').onclick = () => dialog.showModal();
   el('cancelAwards').onclick = () => dialog.close();
-  dialog.addEventListener('close', () => form.reset());
-  form.onsubmit = event => {
+  dialog.addEventListener('close', () => { input.value = ''; });
+  el('awardLoad').onsubmit = async event => {
     event.preventDefault();
-    const fields = new FormData(form);
-    awardNames = awardSlots.map((_, index) => fields.get('award-' + index).trim());
+    const code = input.value.trim();
+    if (!code || fetchButton.disabled) return;
+    fetchButton.disabled = true;
+    prepare.disabled = true;
+    el('awardInputs').replaceChildren();
+    status.textContent = 'Mengambil nilai juri…';
     try {
-      localStorage.setItem(awardKey, JSON.stringify(awardNames));
-      awardSaveStatus = awardNames.some(Boolean) ? 'Hasil tersimpan. Tekan panah kanan untuk mulai.' : 'Belum ada hasil untuk diumumkan.';
-    } catch {
-      awardSaveStatus = 'Hasil tersedia di tab ini hingga halaman ditutup atau dimuat ulang.';
+      const result = await postJudgeRequest({action: 'load', code});
+      if (result.error === 'invalid_code') throw new Error('Kode akses tidak cocok.');
+      if (!result.ok || !Array.isArray(result.values)) throw new Error('Hasil juri belum bisa diambil.');
+      if (result.drawWarning) throw new Error('Sebagian peserta belum tersinkron dari Undian. Periksa rekap.');
+      resultRows = result.values;
+      decisions.clear();
+      input.value = '';
+      refreshReview();
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      fetchButton.disabled = false;
     }
-    dialog.close();
-    render();
-    (next.disabled ? el('editAwards') : next).focus();
   };
+
+  function refreshReview(focusedChoice) {
+    const results = calculateAwards(resultRows, decisions);
+    renderAwardReview(results, decisions, refreshReview);
+    if (focusedChoice) el(focusedChoice)?.focus();
+    status.textContent = results.overall.winner
+      ? 'Periksa hasil sebelum menyiapkan slide.'
+      : 'Hanya hasil yang siap yang akan masuk ke slide.';
+    prepare.disabled = !results.slides.length;
+    prepare.onclick = () => {
+      announcedAwards = results.slides;
+      dialog.close();
+      render();
+      next.focus();
+    };
+  }
 }
 
-function renderAward({category, title, name}) {
-  const participant = category && parseDrawName(name);
+function renderAward({category, title, name, className}) {
   page.innerHTML = `<article class="award-reveal">
     <p class="award-category"></p>
     <h2></h2>
-    <p class="award-name"></p>
+    <p class="award-name" hidden></p>
     <p class="award-class" hidden></p>
   </article>`;
   const card = page.querySelector('.award-reveal');
   card.querySelector('.award-category').textContent = category || 'Pastoral Cup 2026';
   card.querySelector('h2').textContent = title;
-  card.querySelector('.award-name').textContent = participant ? participant[0] : name;
-  if (participant) {
+  if (awardRevealed) {
+    const winner = card.querySelector('.award-name');
+    winner.textContent = name;
+    winner.hidden = false;
+  }
+  if (awardRevealed && className) {
     const classLabel = card.querySelector('.award-class');
-    classLabel.textContent = 'Kelas ' + participant[1];
+    classLabel.textContent = 'Kelas ' + className;
     classLabel.hidden = false;
   }
 }
 
 function render() {
-  const awards = awardSlides();
+  const awards = announcedAwards;
   page.className = slide === -2 ? 'cover' : slide === -1 ? 'program' : slide === 2 ? 'draw' : slide >= awardIntroSlide ? 'awards' : 'session';
   page.dataset.slide = slide;
   prev.disabled = slide === -2 || busy;
-  next.disabled = slide === awardIntroSlide + awards.length || busy;
+  next.disabled = (slide === awardIntroSlide + awards.length && (!awards.length || awardRevealed)) || busy;
   schedule.disabled = busy;
   el('slidePosition').textContent = (slide + 3) + ' / ' + (events.length + awards.length + 2);
   if (slide === -2) {
