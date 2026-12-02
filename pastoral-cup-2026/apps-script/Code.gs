@@ -1,4 +1,5 @@
 const CATEGORIES = ['Vokal solo', 'Dance beregu', 'Vokal grup rohani', 'Ranking 1 Alkitab'];
+const TEAM_CATEGORIES = CATEGORIES.slice(1, 3);
 const FIRST_ROW = 2;
 const LAST_ROW = 1000;
 const MAX_CHANGES = 100;
@@ -34,7 +35,9 @@ function doPost(event) {
     }
     if (request.action === 'load') {
       const draw = spreadsheet.getSheetByName('Undian');
-      const drawWarning = draw && draw.getLastRow() >= FIRST_ROW ? syncDraw(draw, sheet, []).error : undefined;
+      const seedTeams = request.includeDraw === true && request.seedTeams === true;
+      const drawWarning = draw && (seedTeams || draw.getLastRow() >= FIRST_ROW)
+        ? syncDraw(draw, sheet, [], seedTeams).error : undefined;
       const lastRow = Math.min(sheet.getLastRow(), LAST_ROW);
       const values = lastRow < FIRST_ROW ? [] : sheet.getRange(FIRST_ROW, 1, lastRow - FIRST_ROW + 1, 19).getValues();
       if (request.includeDraw === true && !draw) return reply({error: 'not_configured'});
@@ -51,7 +54,7 @@ function doPost(event) {
 function parseDrawEntries(entries) {
   if (!Array.isArray(entries) || !entries.length || entries.length >= LAST_ROW) return null;
   const rows = entries.map(parseDrawRow);
-  if (rows.some(row => !row)) return null;
+  if (rows.some(row => !row || (row[0] === CATEGORIES[3] && row[3] !== ''))) return null;
   if (new Set(rows.map(drawParticipantKey)).size !== rows.length) return null;
   return rows;
 }
@@ -61,14 +64,16 @@ function parseDrawRow(row) {
   const [category, rawName, rawClass, number] = row;
   if (!CATEGORIES.includes(category) || typeof rawName !== 'string') return null;
   const name = rawName.trim();
-  const className = String(rawClass).trim().toUpperCase();
-  if (!name || name.length > 120 || name.startsWith('=') || !/^[5-9][A-Z]?$/.test(className)) return null;
+  const className = String(rawClass ?? '').trim().toUpperCase();
+  if (!name || name.length > 120 || name.startsWith('=')) return null;
+  if ((className || TEAM_CATEGORIES.includes(category)) && !/^[5-9][A-Z]?$/.test(className)) return null;
   if (number !== '' && (!Number.isInteger(number) || number < 1 || number >= LAST_ROW)) return null;
   return [category, name, /^\d$/.test(className) ? Number(className) : className, number];
 }
 
 function drawParticipantKey([category, name, className]) {
-  return JSON.stringify([category, String(name).trim().normalize('NFC').toLowerCase(), String(className).trim().toUpperCase()]);
+  return JSON.stringify([category, TEAM_CATEGORIES.includes(category)
+    ? String(className).trim()[0] : String(name).trim().normalize('NFC').toLowerCase()]);
 }
 
 function occupiedRows(sheet, width) {
@@ -79,7 +84,7 @@ function occupiedRows(sheet, width) {
   return rows;
 }
 
-function syncDraw(draw, scoring, incoming) {
+function syncDraw(draw, scoring, incoming, seedTeams = false) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) return {error: 'service_unavailable'};
   try {
@@ -91,14 +96,24 @@ function syncDraw(draw, scoring, incoming) {
       if (!row) continue;
       const key = drawParticipantKey(row);
       const position = JSON.stringify([row[0], row[3]]);
-      if (members.has(key) || (row[3] !== '' && numbers.has(position))) return {error: 'draw_conflict'};
+      const numbered = row[0] !== CATEGORIES[3] && row[3] !== '';
+      if (members.has(key) || (numbered && numbers.has(position))) return {error: 'draw_conflict'};
       members.set(key, {row, index: i});
-      if (row[3] !== '') numbers.set(position, key);
+      if (numbered) numbers.set(position, key);
     }
 
+    const scoringRows = occupiedRows(scoring, 17);
+    const existing = new Map(scoringRows.filter(row => row[0] && row[1])
+      .map(row => [drawParticipantKey(row), row]));
+    const teamEntries = seedTeams ? TEAM_CATEGORIES.flatMap(category =>
+      [5, 6, 7, 8, 9].map(grade => {
+        const fresh = [category, 'Kelas ' + grade, grade, ''];
+        const previous = existing.get(drawParticipantKey(fresh));
+        return previous ? parseDrawRow([...previous.slice(0, 3), '']) || fresh : fresh;
+      })) : [];
     const newDrawRows = [];
     const numberUpdates = [];
-    for (const row of incoming) {
+    for (const row of [...incoming, ...teamEntries]) {
       const key = drawParticipantKey(row);
       const current = members.get(key);
       const number = row[3];
@@ -114,8 +129,6 @@ function syncDraw(draw, scoring, incoming) {
       if (number !== '') numbers.set(position, key);
     }
 
-    const scoringRows = occupiedRows(scoring, 17);
-    const existing = new Set(scoringRows.filter(row => row[0] && row[1]).map(drawParticipantKey));
     const additions = [...members.entries()].filter(([key]) => !existing.has(key))
       .map(([, {row}]) => row.slice(0, 3));
     if (drawRows.length + newDrawRows.length >= Math.min(draw.getMaxRows(), LAST_ROW) ||

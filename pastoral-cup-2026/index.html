@@ -9,7 +9,7 @@
   <meta property="og:description" content="Grow in Christ, Be a Blessing! · Selasa, 8 Desember 2026">
   <meta property="og:image" content="https://gyspnk.github.io/pastoral-cup-2026/latihan-panggung.webp">
   <title>Pastoral Cup 2026 · Kelas 5–9</title>
-  <link rel="stylesheet" href="school-program.css?v=10">
+  <link rel="stylesheet" href="school-program.css?v=11">
 </head>
 <body>
 <main>
@@ -35,7 +35,7 @@ const artsTiming = [
 const events=[
 ['06.45–07.00','Kehadiran dan persiapan','Peserta berkumpul di Aula Lantai 3 Gedung SD. Periksa kehadiran dan daftar peserta setiap cabang.'],
 ['07.00–07.30','Renungan pagi dan pengarahan','Berakar, Bertumbuh, Berbuah','Mari membuka hari dengan renungan dan doa. Siapkan diri untuk belajar, mendukung teman, dan menjadi berkat melalui talenta kita.'],
-['07.30–08.00','Undian urutan semua lomba',''],
+['07.30–08.00','Undian urutan tampil',''],
 ['08.00–08.50','Vokal solo',artsTiming[0],'Timer dimulai sejak nada pertama.'],
 ['08.50–09.30','Dance beregu',artsTiming[1],'Timer dimulai sejak musik atau gerakan pertama.'],
 ['09.30–09.40','Istirahat','Sesi berikutnya dimulai pukul 09.40 WIB. Peserta vokal grup bersiap di area tunggu.'],
@@ -44,6 +44,7 @@ const events=[
 ['11.00–11.30','Verifikasi hasil dan persiapan hadiah','Periksa kelengkapan nilai tiga juri untuk lomba seni dan selesaikan seri sebelum mengesahkan hasil.','Untuk Juara Umum, peringkat 1 / 2 / 3 / 4 dan seterusnya bernilai 100 / 75 / 50 / 25. Jumlahkan satu poin tertinggi tiap kelas dari setiap cabang.'],
 ['11.30–12.00','Pengumuman juara lomba dan Juara Umum','']];
 const cats=['Vokal solo','Dance beregu','Vokal grup rohani','Ranking 1 Alkitab'],el=id=>document.getElementById(id);
+const isTeamCategory = category => category === cats[1] || category === cats[2];
 const performanceCategories = {3: 0, 4: 1, 6: 2};
 const awardIntroSlide = events.length - 1;
 let data=presenterRoster([]),slide=-2,cat=0,busy=false;
@@ -85,19 +86,16 @@ function step(direction) {
 
 function renderPerformance(order) {
   const entry = order[performanceIndex];
-  const participant = parseDrawName(entry);
   const number = data[performanceCategories[slide]].numbers[performanceIndex];
   el('performanceNumber').textContent = 'Urutan tampil ' + number + (number <= order.length ? ' dari ' + order.length : '');
-  el('performanceName').textContent = participant ? participant[0] : entry;
-  el('performanceClass').textContent = participant ? 'Kelas ' + participant[1] : '';
-  el('performanceClass').hidden = !participant;
+  el('performanceName').textContent = displayDrawName(entry, performanceCategories[slide]);
 
   const recap = el('performanceRecap');
   recap.replaceChildren();
   for (const [index, previousEntry] of order.slice(0, performanceIndex).entries()) {
     const item = document.createElement('li');
     item.value = data[performanceCategories[slide]].numbers[index];
-    item.textContent = displayDrawName(previousEntry);
+    item.textContent = displayDrawName(previousEntry, performanceCategories[slide]);
     recap.append(item);
   }
   el('performanceEmpty').hidden = performanceIndex > 0;
@@ -134,7 +132,7 @@ function rankAwardCategory(name, participants, isBible, decisions) {
     JSON.stringify([name.normalize('NFC').toLowerCase(), className])));
   if (!participants.length) return {...result, message: 'Daftar peserta kosong.'};
   if (keys.size !== participants.length ||
-      participants.some(person => !person.name || !/^[5-9][A-Z]?$/.test(person.className))) {
+      participants.some(person => !person.name || ((isTeamCategory(name) || person.className) && !/^[5-9][A-Z]?$/.test(person.className)))) {
     return {...result, message: 'Periksa nama, kelas, atau peserta ganda di tab Penilaian.'};
   }
   if (isBible) {
@@ -193,6 +191,9 @@ function rankOverallClass(categories, decisions) {
   if (categories.some(category => !category.rankings.length)) {
     return {message: 'Menunggu hasil lengkap dari empat cabang.'};
   }
+  if (categories.some(category => category.rankings.some(person => !person.className))) {
+    return {message: 'Juara Umum menunggu asal kelas di kolom C tab Penilaian.'};
+  }
   const totals = new Map();
   for (const {rankings} of categories) {
     const best = new Map();
@@ -235,10 +236,7 @@ function renderAwardReview({categories, overall}, decisions, refresh) {
     const select = document.createElement('select');
     select.id = id;
     select.add(new Option('Pilih', ''));
-    for (const person of candidates) {
-      const caption = person.className ? person.name + ' · Kelas ' + person.className : person.name;
-      select.add(new Option(caption, person.id));
-    }
+    for (const person of candidates) select.add(new Option(person.name, person.id));
     select.value = decisions.get(id) ?? '';
     select.onchange = () => {
       if (select.value) decisions.set(id, select.value);
@@ -255,7 +253,7 @@ function renderAwardReview({categories, overall}, decisions, refresh) {
     message(parent, category.message);
     for (const choice of category.choices) choiceField(parent, choice);
     for (const [index, person] of category.podium.entries()) {
-      message(parent, 'Juara ' + (index + 1) + ' · ' + person.name + ' · Kelas ' + person.className);
+      message(parent, 'Juara ' + (index + 1) + ' · ' + person.name);
     }
   }
   const parent = group('Juara Umum');
@@ -356,7 +354,7 @@ function renderAward({category, title, name, className}) {
     winner.textContent = name;
     winner.hidden = false;
   }
-  if (awardRevealed && className) {
+  if (awardRevealed && isTeamCategory(category) && className && name !== 'Kelas ' + className[0]) {
     const classLabel = card.querySelector('.award-class');
     classLabel.textContent = 'Kelas ' + className;
     classLabel.hidden = false;
@@ -420,7 +418,6 @@ function render() {
         <div class="performance-current" aria-live="polite" aria-atomic="true">
           <p id="performanceNumber"></p>
           <h3 id="performanceName"></h3>
-          <p id="performanceClass"></p>
         </div>
         <p class="slide-note">${[event[2], event[3]].filter(Boolean).join(' · ')}</p>
       </div>
@@ -437,34 +434,23 @@ function render() {
     page.innerHTML = `<div class="session-content"><div class="session-copy">${title}
       ${event[2] ? '<p class="lead">' + event[2] + '</p>' : ''}${event[3] ? '<p class="slide-note">' + event[3] + '</p>' : ''}
       </div><figure class="session-art"><img src="perlengkapan-panggung.webp" alt=""></figure></div>`;
-    if (slide === 7 && data[3].draw.length) {
-      const list = document.createElement('ol');
-      for (const [index, name] of data[3].draw.entries()) {
-        const item = document.createElement('li');
-        item.value = data[3].numbers[index];
-        item.textContent = displayDrawName(name);
-        list.append(item);
-      }
-      const caption = document.createElement('h3');
-      caption.textContent = 'Nomor posisi peserta';
-      page.querySelector('.session-copy').append(caption, list);
-    }
     return;
   }
   renderDraw(title);
 }
 
 function renderDraw(title) {
-  page.innerHTML = title + `<div class="stage">
-    <div class="dial"><canvas id="wheel" width="720" height="720"></canvas></div>
+  const team = isTeamCategory(cats[cat]);
+  const bible = cat === 3;
+  page.innerHTML = title + `<div class="stage${bible ? ' roster-only' : ''}">
+    <div class="dial" ${bible ? 'hidden' : ''}><canvas id="wheel" width="720" height="720"></canvas></div>
     <div>
       <select id="category" aria-label="Cabang lomba"></select>
-      <details id="setup">
+      <p id="drawRule">${team ? 'Satu tim per kelas. Kelas 5–9 diundi otomatis.' : bible ? 'Ranking 1 dimulai bersama. Masukkan daftar nama untuk Form Penilaian.' : ''}</p>
+      <details id="setup" ${team ? 'hidden' : ''}>
         <summary>Daftar peserta atau tim</summary>
         <form id="drawRosterForm">
-          <label for="drawClass">Kelas untuk nama tanpa kelas</label>
-          <select id="drawClass"><option value="">Pilih kelas</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option></select>
-          <label for="names">Satu nama per baris. Untuk kelas campuran, tulis misalnya Benny | 5A.</label>
+          <label for="names">Satu nama peserta per baris</label>
           <textarea id="names" aria-describedby="drawStatus"></textarea>
           <button id="apply" type="submit">Simpan daftar</button>
           <button id="recoverDraft" type="button" hidden>Pulihkan draf lama</button>
@@ -474,9 +460,11 @@ function renderDraw(title) {
       <button id="refreshDraw" type="button">Muat ulang dari Sheets</button>
       <button id="retryDraw" type="button" hidden>Coba sinkronkan lagi</button>
       <a id="openJudgeRoster" target="_blank" rel="noopener" hidden>Buka Form Penilaian cabang ini</a>
-      <p id="result" aria-live="polite"></p>
-      <button class="primary" id="spin" type="button">Putar roda</button>
-      <details><summary id="count"></summary><ol id="history"></ol></details>
+      <div ${bible ? 'hidden' : ''}>
+        <p id="result" aria-live="polite"></p>
+        <button class="primary" id="spin" type="button">Putar roda</button>
+        <details><summary id="count"></summary><ol id="history"></ol></details>
+      </div>
       <button id="copy" type="button">Salin rekap semua cabang</button>
     </div>
   </div>`;
@@ -491,11 +479,10 @@ function renderDraw(title) {
   };
   const draft = drawDrafts.get(cat);
   const names = el('names');
-  names.value = draft?.names ?? data[cat].names.join('\n');
-  el('drawClass').value = draft?.className ?? '';
+  names.value = draft ?? drawEditorNames();
   el('setup').open = Boolean(draft) || !data[cat].names.length;
   el('drawRosterForm').oninput = () => {
-    drawDrafts.set(cat, {names: names.value, className: el('drawClass').value});
+    drawDrafts.set(cat, names.value);
     retryDrawAction = null;
     drawStatus = '';
     showDrawStatus();
@@ -504,9 +491,9 @@ function renderDraw(title) {
   const legacy = legacyDrawDraft(cat);
   el('recoverDraft').hidden = !legacy.length;
   el('recoverDraft').onclick = () => {
-    names.value = [...new Set([...names.value.split('\n').filter(Boolean), ...legacy])].join('\n');
+    names.value = [...new Set([...names.value.split('\n').filter(Boolean), ...legacy.map(entry => parseDrawName(entry)?.[0] ?? entry)])].join('\n');
     el('drawRosterForm').oninput();
-    drawStatus = 'Draf lama dimuat. Periksa kelas, lalu tekan Simpan daftar.';
+    drawStatus = 'Draf lama dimuat. Periksa nama, lalu tekan Simpan daftar.';
     showDrawStatus();
   };
   el('spin').onclick = start;
@@ -514,7 +501,7 @@ function renderDraw(title) {
   el('retryDraw').onclick = () => retryDrawAction?.();
   el('copy').onclick = async () => {
     const recap = cats.map((name, index) => name + '\n' + data[index].draw
-      .map((entry, drawIndex) => data[index].numbers[drawIndex] + '. ' + displayDrawName(entry)).join('\n')).join('\n\n');
+      .map((entry, drawIndex) => data[index].numbers[drawIndex] + '. ' + displayDrawName(entry, index)).join('\n')).join('\n\n');
     try {
       await navigator.clipboard.writeText(recap);
       el('copy').textContent = 'Rekap tersalin';
@@ -539,40 +526,46 @@ function legacyDrawDraft(index) {
 }
 
 function parseDrawName(entry) {
-  const match = /^([^|]+)\|\s*(?:kelas\s+)?([5-9][a-z]?)\s*$/i.exec(entry);
+  const match = /^([^|]+?)(?:\|\s*(?:kelas\s+)?([5-9][a-z]?)\s*)?$/i.exec(entry);
   if (!match) return null;
   const name = match[1].trim();
   if (!name || name.length > 120 || name.startsWith('=')) return null;
-  return [name, match[2].toUpperCase()];
+  return [name, match[2]?.toUpperCase() ?? ''];
 }
 
-function displayDrawName(entry) {
+function displayDrawName(entry, categoryIndex = cat) {
   const parts = parseDrawName(entry);
-  return parts ? parts[0] + ' · Kelas ' + parts[1] : entry;
+  if (!parts) return entry;
+  return isTeamCategory(cats[categoryIndex]) ? 'Kelas ' + parts[1][0] : parts[0];
+}
+
+function drawEditorNames() {
+  return data[cat].names.map(name => displayDrawName(name)).join('\n');
 }
 
 function drawParticipantKey([category, name, className]) {
-  return JSON.stringify([category, String(name).trim().normalize('NFC').toLowerCase(), String(className).trim().toUpperCase()]);
+  return JSON.stringify([category, isTeamCategory(category)
+    ? String(className).trim()[0] : String(name).trim().normalize('NFC').toLowerCase()]);
 }
 
 function drawEntries(index, names) {
-  if (!names.length) throw new Error('Isi daftar peserta atau tim terlebih dahulu.');
+  if (!names.length) throw new Error('Isi daftar peserta terlebih dahulu.');
   const distinct = new Set();
   return names.map((entry, row) => {
     const participant = parseDrawName(entry);
-    if (!participant) throw new Error('Baris ' + (row + 1) + ' perlu nama dan kelas. Pilih kelas atau tulis Nama | Kelas.');
+    if (!participant) throw new Error('Periksa nama pada baris ' + (row + 1) + '.');
     const id = drawParticipantKey([cats[index], ...participant]);
-    if (distinct.has(id)) throw new Error('Nama dan kelas ganda pada baris ' + (row + 1) + '.');
+    if (distinct.has(id)) throw new Error('Nama ganda pada baris ' + (row + 1) + '.');
     distinct.add(id);
-    return [cats[index], ...participant, ''];
+    return [cats[index], participant[0], '', ''];
   });
 }
 
 function presenterRoster(rows) {
   return cats.map(category => {
     const participants = rows.filter(row => row[0] === category);
-    const ordered = participants.filter(row => Number.isInteger(row[3]) && row[3] > 0).sort((a, b) => a[3] - b[3]);
-    const entry = row => row[1] + ' | ' + row[2];
+    const ordered = participants.filter(row => category !== cats[3] && Number.isInteger(row[3]) && row[3] > 0).sort((a, b) => a[3] - b[3]);
+    const entry = row => row[2] ? row[1] + ' | ' + row[2] : row[1];
     return {names: participants.map(entry), draw: ordered.map(entry), numbers: ordered.map(row => row[3])};
   });
 }
@@ -583,13 +576,13 @@ function showDrawStatus() {
   el('drawStatus').textContent = drawStatus;
   el('apply').disabled = locked;
   el('apply').textContent = drawAction === 'save' ? 'Menyimpan…' : 'Simpan daftar';
-  for (const id of ['category', 'names', 'drawClass', 'recoverDraft', 'refreshDraw', 'retryDraw']) el(id).disabled = locked;
+  for (const id of ['category', 'names', 'recoverDraft', 'refreshDraw', 'retryDraw']) el(id).disabled = locked;
   el('refreshDraw').disabled ||= rosterReading;
   el('retryDraw').hidden = !retryDrawAction;
   const link = el('openJudgeRoster');
   link.href = '?mode=juri&' + new URLSearchParams({cabang: cats[cat]});
   link.hidden = !data[cat].names.length;
-  el('spin').disabled = locked || !left().length;
+  el('spin').disabled = locked || cat === 3 || !left().length;
   prev.disabled = locked;
   next.disabled = locked;
   schedule.disabled = locked;
@@ -639,7 +632,7 @@ async function connectPresenter(event) {
   submit.disabled = true;
   status.textContent = 'Memuat daftar dari Google Sheets…';
   try {
-    const roster = await loadPresenterRoster(code);
+    const roster = await loadPresenterRoster(code, true);
     data = presenterRoster(roster.draw);
     if (roster.drawWarning) drawStatus = drawError(roster.drawWarning);
     presenterCode = code;
@@ -661,7 +654,7 @@ function drawError(error) {
     invalid_code: 'Kode akses tidak cocok.',
     draw_conflict: 'Nama atau nomor undian bentrok. Periksa tab Undian di Google Sheets.',
     draw_capacity: 'Kapasitas rekap sudah penuh.',
-    bad_draw: 'Format daftar belum diterima. Periksa nama, kelas, dan jumlah peserta.',
+    bad_draw: 'Format daftar belum diterima. Periksa nama dan jumlah peserta.',
     service_unavailable: 'Google Sheets sedang sibuk. Coba lagi.'
   })[error] ?? 'Google Sheets belum bisa menyimpan atau memuat daftar. Coba lagi.';
 }
@@ -675,8 +668,8 @@ async function presenterRequest(action, fields, code = presenterCode) {
   return result;
 }
 
-async function loadPresenterRoster(code) {
-  const roster = await presenterRequest('load', {includeDraw: true}, code);
+async function loadPresenterRoster(code, seedTeams = false) {
+  const roster = await presenterRequest('load', {includeDraw: true, seedTeams}, code);
   if (!Array.isArray(roster.draw) || !Array.isArray(roster.values)) {
     throw new Error('Layanan daftar Undian belum siap. Muat ulang beberapa saat lagi.');
   }
@@ -695,7 +688,8 @@ async function refreshPresenterRoster(manual = false) {
   }
   showDrawStatus();
   try {
-    const roster = await loadPresenterRoster(code);
+    const seedTeams = manual && [1, 2].some(index => data[index].names.length < 5);
+    const roster = await loadPresenterRoster(code, seedTeams);
     if (code !== presenterCode || revision !== rosterRevision || drawAction || busy) return;
     const updated = presenterRoster(roster.draw);
     const changed = JSON.stringify(data) !== JSON.stringify(updated);
@@ -705,7 +699,7 @@ async function refreshPresenterRoster(manual = false) {
       drawStatus = roster.drawWarning ? drawError(roster.drawWarning) : 'Daftar diperbarui dari Google Sheets.';
     }
     if (slide === 2 && el('names') && changed) {
-      if (!drawDrafts.has(cat)) el('names').value = data[cat].names.join('\n');
+      if (!drawDrafts.has(cat)) el('names').value = drawEditorNames();
       updateDrawWheel();
     } else if (changed && (Object.hasOwn(performanceCategories, slide) || slide === 7)) {
       const order = data[performanceCategories[slide]]?.draw;
@@ -744,27 +738,25 @@ async function writeDraw(entries) {
 
 async function submitDrawRoster(event) {
   event?.preventDefault();
-  if (drawAction || busy || !presenterCode) return;
+  if (drawAction || busy || !presenterCode || isTeamCategory(cats[cat])) return;
   retryDrawAction = null;
   const names = el('names').value;
-  const className = el('drawClass').value;
   let entries;
   try {
-    entries = drawEntries(cat, names.split(/\n/).map(name => name.trim()).filter(Boolean)
-      .map(name => className && !name.includes('|') ? name + ' | ' + className : name));
+    entries = drawEntries(cat, names.split(/\n/).map(name => name.trim()).filter(Boolean));
   } catch (error) {
     drawStatus = error.message;
     showDrawStatus();
     return;
   }
-  drawDrafts.set(cat, {names, className});
+  drawDrafts.set(cat, names);
   drawAction = 'save';
   drawStatus = 'Menyimpan daftar ke Google Sheets…';
   showDrawStatus();
   try {
     if (!(await writeDraw(entries))) return;
     drawDrafts.delete(cat);
-    el('names').value = data[cat].names.join('\n');
+    el('names').value = drawEditorNames();
     el('setup').open = false;
     el('recoverDraft').hidden = !legacyDrawDraft(cat).length;
     drawStatus = data[cat].names.length + ' peserta atau tim tersedia di Form Penilaian.';
@@ -784,8 +776,9 @@ async function submitDrawRoster(event) {
 function left() {
   return data[cat].names.filter(name => !data[cat].draw.includes(name));
 }
-function paint(a,rot){const ctx=el('wheel').getContext('2d');if(!ctx)return;const num=a.length||1,step=2*Math.PI/num;ctx.clearRect(0,0,720,720);ctx.save();ctx.translate(360,360);ctx.rotate(rot-Math.PI/2);for(let i=0;i<num;i++){ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,344,i*step,(i+1)*step);ctx.closePath();ctx.fillStyle=['#28564a','#edbd68','#994731','#efe5c9'][i%4];ctx.fill();ctx.strokeStyle='#183f36';ctx.lineWidth=2;ctx.stroke();ctx.save();ctx.rotate((i+.5)*step);ctx.fillStyle=i%2?'#143d35':'#fffbea';ctx.font='bold '+Math.max(12,Math.min(29,650/num))+'px system-ui';ctx.textAlign='right';const name=a[i];if(name)ctx.fillText(name.length>24?name.slice(0,22)+'…':name,320,7,235);ctx.restore()}ctx.restore();ctx.beginPath();ctx.arc(360,360,47,0,7);ctx.fillStyle='#113d33';ctx.fill();ctx.fillStyle='#ffdf91';ctx.textAlign='center';ctx.font='bold 24px Georgia';ctx.fillText('PC',360,368)}
+function paint(a,rot){const ctx=el('wheel').getContext('2d');if(!ctx)return;const num=a.length||1,step=2*Math.PI/num;ctx.clearRect(0,0,720,720);ctx.save();ctx.translate(360,360);ctx.rotate(rot-Math.PI/2);for(let i=0;i<num;i++){ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,344,i*step,(i+1)*step);ctx.closePath();ctx.fillStyle=['#28564a','#edbd68','#994731','#efe5c9'][i%4];ctx.fill();ctx.strokeStyle='#183f36';ctx.lineWidth=2;ctx.stroke();ctx.save();ctx.rotate((i+.5)*step);ctx.fillStyle=i%2?'#143d35':'#fffbea';ctx.font='bold '+Math.max(12,Math.min(29,650/num))+'px system-ui';ctx.textAlign='right';const name=displayDrawName(a[i] ?? '');if(name)ctx.fillText(name.length>24?name.slice(0,22)+'…':name,320,7,235);ctx.restore()}ctx.restore();ctx.beginPath();ctx.arc(360,360,47,0,7);ctx.fillStyle='#113d33';ctx.fill();ctx.fillStyle='#ffdf91';ctx.textAlign='center';ctx.font='bold 24px Georgia';ctx.fillText('PC',360,368)}
 function updateDrawWheel() {
+  if (cat === 3) { showDrawStatus(); return; }
   const roster = data[cat];
   const current = roster.draw.at(-1);
   const label = cat === 3 ? 'Posisi' : 'Urutan tampil';
@@ -806,7 +799,7 @@ function updateDrawWheel() {
 }
 
 async function start() {
-  if (!presenterCode || busy || drawAction) return;
+  if (!presenterCode || busy || drawAction || cat === 3) return;
   busy = true;
   drawStatus = 'Memeriksa urutan di Google Sheets…';
   retryDrawAction = null;
@@ -814,7 +807,7 @@ async function start() {
   try {
     const roster = await loadPresenterRoster(presenterCode);
     data = presenterRoster(roster.draw);
-    if (!drawDrafts.has(cat)) el('names').value = data[cat].names.join('\n');
+    if (!drawDrafts.has(cat)) el('names').value = drawEditorNames();
     if (roster.drawWarning) throw new Error(drawError(roster.drawWarning));
     const remaining = left();
     if (!remaining.length) {
@@ -919,6 +912,13 @@ function showStatus(message) {
       : lastSync ? 'Google Sheets diperbarui ' + lastSync
         : judgeApi ? 'Masukkan kode akses dari panitia.' : 'Akses juri sedang disiapkan oleh panitia.');
 }
+function showScoreSave(message, loading = false) {
+  const button = el('saveScores');
+  button.disabled = loading || sending;
+  button.textContent = loading ? 'Menyimpan nilai…' : 'Simpan nilai';
+  button.setAttribute('aria-busy', String(loading));
+  el('scoreSaveStatus').textContent = message;
+}
 async function postJudgeRequest(payload) {
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
   const requestTimeout = controller && setTimeout(() => controller.abort(), 20000);
@@ -989,26 +989,25 @@ async function flush() {
   if (!Object.keys(pending).length) return;
   const jobs = Object.entries(pending).filter(([cell, job]) => validQueuedEntry(cell, job)).slice(0, 100);
   if (!jobs.length) {
-    showStatus('Perubahan tertunda karena baris peserta berubah. Periksa daftar di Sheets.');
+    showScoreSave('Nilai belum tersimpan. Baris peserta berubah di Sheets.');
     return;
   }
   sending = true;
-  el('saveScores').disabled = true;
-  showStatus('Mengirim nilai ke Google Sheets…');
+  showScoreSave('Menyimpan nilai ke Google Sheets…', true);
+  let writeError = '';
   try {
     await api('save', jobs.map(([cell, job]) => ({cell, ...job})));
     scoresSaved = true;
     for (const [cell, job] of jobs) if (pending[cell] === job) delete pending[cell];
     saveError = '';
     retainPending();
-  } catch (error) { saveError = error.message; }
+  } catch (error) { writeError = saveError = error.message; }
   finally {
     sending = false;
-    el('saveScores').disabled = false;
-    const writeError = saveError;
+    if (writeError) showScoreSave('Nilai belum tersimpan. ' + writeError);
+    else if (Object.keys(pending).length) showScoreSave('Masih ada nilai yang belum tersimpan.');
+    else showScoreSave('Nilai tersimpan di Google Sheets.');
     await pull();
-    if (writeError || saveError || Object.keys(pending).length) showStatus(writeError);
-    else showStatus('Nilai tersimpan di Google Sheets.');
   }
 }
 async function connect(event) {
@@ -1048,6 +1047,7 @@ function disconnect() {
   el('bibleWinners').removeAttribute('data-signature');
   el('bibleWinners').replaceChildren();
   el('bibleSaveStatus').textContent = '';
+  showScoreSave('');
   el('judgeParticipant').dataset.signature = '';
   populateParticipants();
   updateFormAccess();
@@ -1065,6 +1065,7 @@ function queueInput(input, row, column) {
   saveError = '';
   retainPending();
   showStatus();
+  if (!sending) showScoreSave('Perubahan belum tersimpan.');
   clearTimeout(timeout);
   timeout = setTimeout(flush, 900);
   refreshScoreTotal(row);
@@ -1157,6 +1158,7 @@ async function saveBiblePodium(event) {
 
   sending = true;
   el('biblePodiumFields').disabled = true;
+  el('saveBiblePodium').textContent = 'Menyimpan juara…';
   el('saveScores').disabled = true;
   status.textContent = 'Menyimpan juara ke Google Sheets…';
   const baseline = biblePodiumDraft?.baseline ?? JSON.stringify(savedBiblePodium(participants));
@@ -1188,6 +1190,7 @@ async function saveBiblePodium(event) {
   } finally {
     sending = false;
     el('biblePodiumFields').disabled = false;
+    el('saveBiblePodium').textContent = 'Simpan juara';
     el('saveScores').disabled = false;
     await pull();
     if (Object.keys(pending).length) await flush();
@@ -1196,14 +1199,14 @@ async function saveBiblePodium(event) {
 function populateParticipants() {
   const select = el('judgeParticipant');
   const category = Number(el('judgeCategory').value);
-  const participants = rows.filter(row => row.cells[0] === cats[category])
-    .sort((a, b) => participantDrawNumber(a.cells) - participantDrawNumber(b.cells));
+  const participants = rows.filter(row => row.cells[0] === cats[category]);
+  if (category !== 3) participants.sort((a, b) => participantDrawNumber(a.cells) - participantDrawNumber(b.cells));
   el('rosterStatus').textContent = participants.length || sampleMode ? '' : 'Belum ada peserta di cabang ini. Perbarui daftar setelah panitia menyimpan Undian.';
   const options = participants.map(({index, cells}) => {
     const [, name, className] = cells;
-    const drawNumber = participantDrawNumber(cells);
+    const drawNumber = category === 3 ? Infinity : participantDrawNumber(cells);
     const prefix = Number.isFinite(drawNumber) ? 'No. ' + drawNumber + ' · ' : '';
-    return {index: String(index), label: prefix + name + (className ? ' · Kelas ' + className : '')};
+    return {index: String(index), label: prefix + (isTeamCategory(cats[category]) && className ? 'Kelas ' + String(className)[0] : name)};
   });
   const previous = select.value;
   const signature = JSON.stringify([category, options]);
@@ -1234,7 +1237,7 @@ function showScore(force = false) {
   const row = rows.find(item => String(item.index) === el('judgeParticipant').value);
   const category = Number(el('judgeCategory').value), judge = Number(el('judgeRole').value);
   const fields = el('scoreFields');
-  el('saveScores').hidden = !row;
+  el('scoreSaveControls').hidden = !row;
   if (!row) {
     selectedRow = '';
     fields.replaceChildren();
@@ -1315,7 +1318,10 @@ function judgeView() {
     <div class="judge-grid" id="bibleElimination"></div>
     <div id="scoreFields" class="judge-grid"></div>
     <p id="scoreTotal"></p><p id="finalScore"></p>
-    <button id="saveScores" type="button" class="primary" hidden>Simpan nilai</button>
+    <div id="scoreSaveControls" hidden>
+      <button id="saveScores" type="button" class="primary" aria-describedby="scoreSaveStatus">Simpan nilai</button>
+      <p id="scoreSaveStatus" role="status"></p>
+    </div>
     <details class="judge-guide"><summary>Aturan penilaian</summary><p id="judgeHelp"></p></details>
   </div>`;
   el('judgeLogin').onsubmit = connect;
@@ -1333,15 +1339,16 @@ function judgeView() {
       return;
     }
     if (sampleMode) {
-      showStatus('Nilai contoh tersimpan di pratinjau.');
+      showScoreSave('Nilai contoh tersimpan di pratinjau.');
       return;
     }
     if (!Object.keys(pending).length && !sending) {
-      showStatus(saveError || (scoresSaved ? 'Nilai sudah tersimpan di Google Sheets.' : 'Belum ada perubahan nilai.'));
+      showScoreSave(saveError || (scoresSaved ? 'Nilai sudah tersimpan di Google Sheets.' : 'Belum ada perubahan nilai.'));
       return;
     }
     clearTimeout(timeout);
     saveRequested = true;
+    showScoreSave('Menyimpan nilai ke Google Sheets…', true);
     void flush();
   };
   el('judgeLogout').onclick = () => {
@@ -1408,7 +1415,7 @@ function rulesView() {
       <ul>
         <li>Setiap siswa mengikuti minimal satu lomba. Ranking 1 wajib bagi siswa yang belum ikut lomba lain dan opsional bagi yang sudah ikut.</li>
         <li>Peserta solo boleh ikut vokal grup jika jadwal memungkinkan.</li>
-        <li>Peserta siap di area tunggu 10 menit sebelum sesi. Wakil peserta atau tim mengambil nomor undian. Nomor Ranking 1 menentukan posisi karena semua peserta mulai bersama.</li>
+        <li>Peserta siap di area tunggu 10 menit sebelum sesi. Peserta Vokal Solo dan wakil tiap kelas untuk kedua lomba beregu mengambil nomor undian. Peserta Ranking 1 mulai bersama.</li>
       </ul>
     </details>
     ${cats.slice(0, 3).map((category, i) => `<details>

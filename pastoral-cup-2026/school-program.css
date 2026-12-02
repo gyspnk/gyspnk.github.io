@@ -239,6 +239,10 @@ input:invalid:not(:placeholder-shown):focus { border-color: var(--accent); }
 #scoreFields:not(:empty) { grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--rule); margin-top: 21px; padding-top: 18px; }
 #scoreTotal, #finalScore { margin-top: 10px; font-weight: 690; }
 #saveScores { margin-top: 12px; }
+#scoreSaveStatus:not(:empty), #drawRule:not(:empty) { margin-top: 8px; color: var(--muted); }
+#saveScores[aria-busy="true"]::before { content: ''; display: inline-block; width: .8em; height: .8em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; margin-right: .55em; vertical-align: -.12em; animation: score-saving .8s linear infinite; }
+@keyframes score-saving { to { transform: rotate(1turn); } }
+.stage.roster-only { grid-template-columns: minmax(0, 1fr); }
 #rosterStatus:not(:empty), #drawStatus:not(:empty) { margin: 8px 0; color: var(--muted); }
 .judge-guide { margin-top: 16px; max-width: 66ch; }
 .judge-guide summary, .rules summary { cursor: pointer; font-weight: 680; }
