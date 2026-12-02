@@ -95,7 +95,7 @@ body.presenting .hero { min-height: clamp(420px, 72vh, 780px); }
 #page h2 { font-size: clamp(2.8rem, 7.4vw, 8rem); letter-spacing: -.06em; line-height: .94; margin-top: 9px; }
 .program h2, .draw h2 { font-size: clamp(2.6rem, 5.8vw, 5.8rem) !important; }
 #agenda { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(var(--agenda-rows, 5), auto); grid-auto-flow: column; column-gap: clamp(18px, 5vw, 72px); margin-top: 25px; }
-#agenda button {
+#agenda .agenda-item {
   text-align: left;
   display: grid;
   grid-template-columns: minmax(104px, .48fr) 1fr;
@@ -176,7 +176,6 @@ body.presenting .hero { min-height: clamp(420px, 72vh, 780px); }
   overflow-wrap: anywhere;
 }
 .award-category { font-size: clamp(1rem, 2.4vw, 2.25rem); font-weight: 650; }
-.award-provisional { color: var(--gold); font-weight: 700; }
 .award-reveal h2 { color: var(--gold); }
 .award-name { min-width: 0; max-width: 100%; font: 700 clamp(2rem, 6vw, 6.5rem)/1.05 var(--reading); }
 .award-class, .award-score { font-size: clamp(1rem, 2vw, 1.9rem); }
@@ -208,10 +207,22 @@ body.presenting .hero { min-height: clamp(420px, 72vh, 780px); }
 }
 .presenter-controls .row { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
 .presenter-controls a { padding: 5px; }
+.presenter-monitor { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; }
+.presenter-next { display: grid; min-width: 0; flex: 1 1 210px; }
+.presenter-next span { color: var(--muted); font-size: .83rem; }
+.presenter-next strong { overflow-wrap: anywhere; }
+.presenter-display { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 10px; }
+#audienceStatus { color: var(--muted); }
+.stage-view .presenter-monitor { display: none; }
 #slidePosition { min-width: 48px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
 :fullscreen { overflow: auto; background: var(--paper); }
 .stage-view .masthead, .stage-view .presenter-controls a { display: none; }
 body.stage-view #page { min-height: calc(100vh - 68px); }
+body.audience-window #page { min-height: 100dvh; display: grid; align-content: center; }
+.audience-waiting { color: var(--muted); text-align: center; }
+.audience-full { position: fixed; inset: auto 14px 14px auto; z-index: 2; background: var(--paper); }
+:fullscreen .audience-full { display: none; }
+#audienceDrawCategory { font-size: clamp(1.6rem, 4vw, 4rem); }
 
 .judging main { max-width: 1080px; }
 .judging #page { padding: clamp(30px, 7vh, 72px) 0 40px; }

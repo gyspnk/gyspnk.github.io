@@ -9,7 +9,7 @@
   <meta property="og:description" content="Grow in Christ, Be a Blessing! · Selasa, 8 Desember 2026">
   <meta property="og:image" content="https://gyspnk.github.io/pastoral-cup-2026/latihan-panggung.webp">
   <title>Pastoral Cup 2026 · Kelas 5–9</title>
-  <link rel="stylesheet" href="school-program.css?v=12">
+  <link rel="stylesheet" href="school-program.css?v=13">
 </head>
 <body>
 <main>
@@ -18,6 +18,13 @@
   </header>
   <section id="page"></section>
   <footer class="presenter-controls" hidden>
+    <div class="presenter-monitor">
+      <div class="presenter-next"><span>Berikutnya</span><strong id="nextCue"></strong></div>
+      <div class="presenter-display">
+        <button id="openAudience" type="button" class="primary">Buka layar audiens</button>
+        <p id="audienceStatus" role="status"></p>
+      </div>
+    </div>
     <div class="row">
       <button id="prev" aria-label="Sebelumnya">←</button>
       <span id="slidePosition" aria-label="Posisi slide"></span>
@@ -56,6 +63,7 @@ let drawAction = '', drawStatus = '', retryDrawAction = null;
 const drawDrafts = new Map();
 const rosterUpdateKey = 'pastoral-cup-roster-update';
 const rekapUrl = 'https://docs.google.com/spreadsheets/d/11JQ4Gg_d6y9_a7Eg-2Z05F4cx-pfW0NTXyGq0Vu8Y_8/edit#gid=2026';
+let audienceWindow = null, audienceReady = false, lastAudienceState = '', audienceTimer, drawAnimation = null;
 
 function go(i, fromEnd = false) {
   if (busy || drawAction || !presenterCode) return;
@@ -78,27 +86,35 @@ function step(direction) {
   const nextIndex = performanceIndex + direction;
   if (order && nextIndex >= 0 && nextIndex < order.length) {
     performanceIndex = nextIndex;
-    renderPerformance(order);
+    renderPerformance(performanceSnapshot());
+    publishPresenter();
     return;
   }
   go(slide + direction, direction < 0);
 }
 
-function renderPerformance(order) {
-  const entry = order[performanceIndex];
-  const number = data[performanceCategories[slide]].numbers[performanceIndex];
-  el('performanceNumber').textContent = 'Urutan tampil ' + number + (number <= order.length ? ' dari ' + order.length : '');
-  el('performanceName').textContent = displayDrawName(entry, performanceCategories[slide]);
+function performanceSnapshot() {
+  const category = performanceCategories[slide];
+  const roster = data[category];
+  if (!roster?.draw.length) return null;
+  const item = (entry, index) => ({name: displayDrawName(entry, category), number: roster.numbers[index]});
+  return {...item(roster.draw[performanceIndex], performanceIndex), total: roster.draw.length,
+    recap: roster.draw.slice(0, performanceIndex).map(item)};
+}
+
+function renderPerformance({name, number, total, recap: shown}) {
+  el('performanceNumber').textContent = 'Urutan tampil ' + number + (number <= total ? ' dari ' + total : '');
+  el('performanceName').textContent = name;
 
   const recap = el('performanceRecap');
   recap.replaceChildren();
-  for (const [index, previousEntry] of order.slice(0, performanceIndex).entries()) {
+  for (const previous of shown) {
     const item = document.createElement('li');
-    item.value = data[performanceCategories[slide]].numbers[index];
-    item.textContent = displayDrawName(previousEntry, performanceCategories[slide]);
+    item.value = previous.number;
+    item.textContent = previous.name;
     recap.append(item);
   }
-  el('performanceEmpty').hidden = performanceIndex > 0;
+  el('performanceEmpty').hidden = shown.length > 0;
 }
 
 function calculateAwards(values, decisions) {
@@ -240,7 +256,7 @@ function rankOverallClass(categories, decisions) {
     .sort((a, b) => b.points - a.points || Number(a.id) - Number(b.id));
   const leaders = standings.filter(item => item.points === standings[0].points);
   if (leaders.length === 1) return {standings, winner: leaders[0], provisional};
-  if (provisional) return {standings, provisional, message: 'Poin sementara masih seri.'};
+  if (provisional) return {standings, provisional, message: 'Poin masih seri.'};
   const choice = {id: 'award-tie-overall', label: 'Kelas pemenang', candidates: leaders};
   const winner = leaders.find(item => item.id === decisions.get(choice.id));
   return {standings, choice, winner, message: 'Total poin seri. Pilih sesuai keputusan panitia.'};
@@ -298,7 +314,7 @@ function renderAwardReview({categories, overall}, decisions, refresh) {
     }
     for (const person of category.scored) if (!podiumIds.has(person.id)) participantLine(person);
   }
-  const parent = group(overall.provisional ? 'Juara Umum sementara' : 'Juara Umum');
+  const parent = group('Juara Umum');
   for (const item of overall.standings ?? []) message(parent, item.name + ' · ' + item.points + ' poin');
   if (!overall.winner) message(parent, overall.message);
   if (overall.choice) choiceField(parent, overall.choice);
@@ -331,8 +347,7 @@ function renderAwardIntro() {
   const prepare = el('prepareAwards');
   let resultRows = [];
 
-  el('awardSaveStatus').textContent = announcedAwards.some(award => award.provisional)
-    ? 'Slide memuat hasil sementara. Tekan → untuk mulai.' : announcedAwards.length ? 'Tekan → untuk mulai.' : '';
+  el('awardSaveStatus').textContent = announcedAwards.length ? 'Tekan → untuk mulai.' : '';
   el('editAwards').onclick = () => {
     dialog.showModal();
     fetchButton.click();
@@ -369,9 +384,7 @@ function renderAwardIntro() {
     const results = calculateAwards(resultRows, decisions);
     renderAwardReview(results, decisions, refreshReview);
     if (focusedChoice) el(focusedChoice)?.focus();
-    status.textContent = results.slides.some(award => award.provisional)
-      ? 'Slide akan menandai hasil yang masih sementara.'
-      : results.slides.length ? 'Periksa hasil sebelum menyiapkan slide.' : 'Belum ada hasil untuk disiapkan.';
+    status.textContent = results.slides.length ? 'Periksa hasil sebelum menyiapkan slide.' : 'Belum ada hasil untuk disiapkan.';
     prepare.disabled = !results.slides.length;
     prepare.onclick = () => {
       announcedAwards = results.slides;
@@ -382,10 +395,9 @@ function renderAwardIntro() {
   }
 }
 
-function renderAward({category, title, name, className, provisional, score}) {
+function renderAward({category, title, name, className, score}, revealed) {
   page.innerHTML = `<article class="award-reveal">
     <p class="award-category"></p>
-    <p class="award-provisional" hidden>Sementara</p>
     <h2></h2>
     <p class="award-name" hidden></p>
     <p class="award-class" hidden></p>
@@ -394,32 +406,39 @@ function renderAward({category, title, name, className, provisional, score}) {
   const card = page.querySelector('.award-reveal');
   card.querySelector('.award-category').textContent = category || 'Pastoral Cup 2026';
   card.querySelector('h2').textContent = title;
-  card.querySelector('.award-provisional').hidden = !provisional;
-  if (awardRevealed) {
+  if (revealed) {
     const winner = card.querySelector('.award-name');
     winner.textContent = name;
     winner.hidden = false;
   }
-  if (awardRevealed && Number.isFinite(score)) {
+  if (revealed && Number.isFinite(score)) {
     const scoreLabel = card.querySelector('.award-score');
     scoreLabel.textContent = 'Nilai ' + formatAwardScore(score);
     scoreLabel.hidden = false;
   }
-  if (awardRevealed && isTeamCategory(category) && className && name !== 'Kelas ' + className[0]) {
+  if (revealed && isTeamCategory(category) && className && name !== 'Kelas ' + className[0]) {
     const classLabel = card.querySelector('.award-class');
     classLabel.textContent = 'Kelas ' + className;
     classLabel.hidden = false;
   }
 }
 
-function render() {
+function render(audience) {
   const awards = announcedAwards;
+  const currentSlide = audience?.slide ?? slide;
+  if (!audience) {
+    prev.disabled = slide === -2 || busy;
+    next.disabled = (slide === awardIntroSlide + awards.length && (!awards.length || awardRevealed)) || busy;
+    schedule.disabled = busy;
+    el('slidePosition').textContent = (slide + 3) + ' / ' + (events.length + awards.length + 2);
+  }
+  renderSlide(currentSlide, audience);
+  if (!audience && presenterCode) publishPresenter();
+}
+
+function renderSlide(slide, audience) {
   page.className = slide === -2 ? 'cover' : slide === -1 ? 'program' : slide === 2 ? 'draw' : slide >= awardIntroSlide ? 'awards' : 'session';
   page.dataset.slide = slide;
-  prev.disabled = slide === -2 || busy;
-  next.disabled = (slide === awardIntroSlide + awards.length && (!awards.length || awardRevealed)) || busy;
-  schedule.disabled = busy;
-  el('slidePosition').textContent = (slide + 3) + ' / ' + (events.length + awards.length + 2);
   if (slide === -2) {
     page.innerHTML = `<div class="hero">
       <div class="hero-copy">
@@ -443,11 +462,13 @@ function render() {
     const agenda = el('agenda');
     agenda.style.setProperty('--agenda-rows', Math.ceil(events.length / 2));
     events.forEach((event, index) => {
-      const button = document.createElement('button');
-      button.innerHTML = '<small>' + event[0] + ' WIB</small><span>' + event[1] + '</span>';
-      button.onclick = () => go(index);
-      agenda.append(button);
+      const item = document.createElement(audience ? 'div' : 'button');
+      item.className = 'agenda-item';
+      item.innerHTML = '<small>' + event[0] + ' WIB</small><span>' + event[1] + '</span>';
+      if (!audience) item.onclick = () => go(index);
+      agenda.append(item);
     });
+    if (audience) return;
     const rules = document.createElement('a');
     rules.className = 'program-rules';
     rules.href = '?mode=panduan';
@@ -456,14 +477,18 @@ function render() {
     return;
   }
   if (slide >= awardIntroSlide) {
-    if (slide === awardIntroSlide) renderAwardIntro();
-    else renderAward(awards[slide - events.length]);
+    if (slide === awardIntroSlide) {
+      if (audience) page.innerHTML = `<div class="session-copy"><h2>${events[awardIntroSlide][1]}</h2></div>`;
+      else renderAwardIntro();
+    } else {
+      renderAward(audience ? audience.award : announcedAwards[slide - events.length], audience ? audience.revealed : awardRevealed);
+    }
     return;
   }
   const event = events[slide];
   const title = '<p class="slide-time">' + event[0] + ' WIB</p><h2>' + event[1] + '</h2>';
-  const order = data[performanceCategories[slide]]?.draw;
-  if (order?.length) {
+  const performance = audience ? audience.performance : performanceSnapshot();
+  if (performance) {
     page.innerHTML = `<div class="session-content performance-session">
       <div class="session-copy">${title}
         <div class="performance-current" aria-live="polite" aria-atomic="true">
@@ -478,7 +503,7 @@ function render() {
         <ol id="performanceRecap"></ol>
       </aside>
     </div>`;
-    renderPerformance(order);
+    renderPerformance(performance);
     return;
   }
   if (slide !== 2) {
@@ -487,7 +512,146 @@ function render() {
       </div><figure class="session-art"><img src="perlengkapan-panggung.webp" alt=""></figure></div>`;
     return;
   }
-  renderDraw(title);
+  if (audience) renderAudienceDraw(title, audience.draw);
+  else renderDraw(title);
+}
+
+function presenterCue() {
+  const currentAward = announcedAwards[slide - events.length];
+  if (currentAward && !awardRevealed) return 'Buka nama · ' + currentAward.name;
+  const category = performanceCategories[slide];
+  const roster = data[category];
+  const upcoming = roster?.draw[performanceIndex + 1];
+  if (upcoming) return 'Urutan ' + roster.numbers[performanceIndex + 1] + ' · ' + displayDrawName(upcoming, category);
+  if (slide === -2) return 'Rundown acara';
+  const upcomingAward = announcedAwards[slide + 1 - events.length];
+  if (upcomingAward) return [upcomingAward.category, upcomingAward.title].filter(Boolean).join(' · ');
+  return events[slide + 1]?.[1] ?? 'Presentasi selesai';
+}
+
+function audienceSnapshot() {
+  const state = {slide, performance: performanceSnapshot()};
+  const award = announcedAwards[slide - events.length];
+  if (award) {
+    const {title, category, name, className, score} = award;
+    state.revealed = awardRevealed;
+    state.award = awardRevealed ? {title, category, name, className, score} : {title, category};
+  }
+  if (slide === 2) {
+    state.draw = {category: cats[cat], labels: drawAnimation?.labels ?? left().map(name => displayDrawName(name)),
+      result: cat === 3 ? 'Semua peserta mulai bersama.' : el('result')?.textContent ?? '',
+      spinIndex: drawAnimation?.index ?? null};
+  }
+  return state;
+}
+
+function publishPresenter(force = false) {
+  el('nextCue').textContent = presenterCue();
+  if (!audienceReady || !audienceWindow || audienceWindow.closed) return;
+  const state = presenterCode ? audienceSnapshot() : null;
+  const signature = JSON.stringify(state);
+  if (!force && signature === lastAudienceState) return;
+  lastAudienceState = signature;
+  audienceWindow.postMessage({type: 'pastoral-display-state', state}, location.origin);
+}
+
+function setAudienceStatus(message, active = false) {
+  el('audienceStatus').textContent = message;
+  el('openAudience').textContent = active ? 'Fokus layar audiens' : 'Buka layar audiens';
+}
+
+function openAudience() {
+  if (!presenterCode) return;
+  if (audienceWindow && !audienceWindow.closed) {
+    audienceWindow.focus();
+    if (audienceReady) publishPresenter(true);
+    return;
+  }
+  const url = new URL(location.href);
+  url.searchParams.set('mode', 'layar');
+  audienceReady = false;
+  audienceWindow = window.open(url.href, '_blank', 'popup,width=1100,height=720');
+  if (!audienceWindow) {
+    setAudienceStatus('Izinkan pop-up di browser, lalu buka layar audiens lagi.');
+    return;
+  }
+  setAudienceStatus('Menyambungkan layar audiens…', true);
+  clearInterval(audienceTimer);
+  audienceTimer = setInterval(() => {
+    if (!audienceWindow.closed) return;
+    clearInterval(audienceTimer);
+    audienceWindow = null;
+    audienceReady = false;
+    setAudienceStatus('Layar audiens ditutup.');
+  }, 750);
+}
+
+function initPresenterDisplay() {
+  el('openAudience').onclick = openAudience;
+  window.addEventListener('message', event => {
+    if (!audienceWindow || event.source !== audienceWindow || event.origin !== location.origin ||
+        event.data?.type !== 'pastoral-display-ready') return;
+    audienceReady = true;
+    setAudienceStatus('Terhubung. Pindahkan jendela audiens ke layar kedua.', true);
+    publishPresenter(true);
+  });
+  window.addEventListener('pagehide', () => {
+    if (audienceWindow && !audienceWindow.closed) {
+      audienceWindow.postMessage({type: 'pastoral-display-state', state: null}, location.origin);
+    }
+  });
+}
+
+function audienceView() {
+  document.body.classList.add('presenting', 'audience-window');
+  document.querySelector('.masthead').hidden = true;
+  const presenter = window.opener;
+  const waiting = () => {
+    delete page.dataset.slide;
+    page.className = 'audience-waiting';
+    page.innerHTML = '<p>Menunggu layar dari Presenter.</p>';
+  };
+  waiting();
+  if (!presenter) return;
+  const fullScreen = document.createElement('button');
+  fullScreen.type = 'button';
+  fullScreen.className = 'audience-full';
+  fullScreen.textContent = 'Layar penuh';
+  if (document.documentElement.requestFullscreen) {
+    fullScreen.onclick = async () => {
+      try {
+        await document.documentElement.requestFullscreen();
+      } catch {
+        fullScreen.textContent = 'Layar penuh melalui menu browser';
+      }
+    };
+    document.body.append(fullScreen);
+  }
+  window.addEventListener('message', event => {
+    if (event.source !== presenter || event.origin !== location.origin || event.data?.type !== 'pastoral-display-state') return;
+    const state = event.data.state;
+    if (state && Number.isInteger(state.slide) && state.slide >= -2 &&
+        (state.slide <= awardIntroSlide || typeof state.award?.title === 'string')) render(state);
+    else waiting();
+  });
+  const closed = setInterval(() => {
+    if (!presenter.closed) return;
+    waiting();
+    clearInterval(closed);
+  }, 750);
+  presenter.postMessage({type: 'pastoral-display-ready'}, location.origin);
+}
+
+function renderAudienceDraw(title, {category, labels, result, spinIndex}) {
+  page.innerHTML = title + `<div class="stage${category === cats[3] ? ' roster-only' : ''}">
+    <div class="dial" ${category === cats[3] ? 'hidden' : ''}><canvas id="wheel" width="720" height="720"></canvas></div>
+    <div><h3 id="audienceDrawCategory"></h3><p id="result" aria-live="polite"></p></div>
+  </div>`;
+  el('audienceDrawCategory').textContent = category;
+  el('result').textContent = result;
+  if (category === cats[3]) return;
+  if (spinIndex === null) paintDrawWheel(el('wheel'), labels, 0);
+  else void animateDraw(labels, spinIndex);
 }
 
 function renderDraw(title) {
@@ -665,6 +829,7 @@ function presenterLoginView(message = '') {
 
 function expirePresenterSession() {
   presenterCode = '';
+  publishPresenter();
   busy = false;
   data = presenterRoster([]);
   drawDrafts.clear();
@@ -827,9 +992,51 @@ async function submitDrawRoster(event) {
 function left() {
   return data[cat].names.filter(name => !data[cat].draw.includes(name));
 }
-function paint(a,rot){const ctx=el('wheel').getContext('2d');if(!ctx)return;const num=a.length||1,step=2*Math.PI/num;ctx.clearRect(0,0,720,720);ctx.save();ctx.translate(360,360);ctx.rotate(rot-Math.PI/2);for(let i=0;i<num;i++){ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,344,i*step,(i+1)*step);ctx.closePath();ctx.fillStyle=['#28564a','#edbd68','#994731','#efe5c9'][i%4];ctx.fill();ctx.strokeStyle='#183f36';ctx.lineWidth=2;ctx.stroke();ctx.save();ctx.rotate((i+.5)*step);ctx.fillStyle=i%2?'#143d35':'#fffbea';ctx.font='bold '+Math.max(12,Math.min(29,650/num))+'px system-ui';ctx.textAlign='right';const name=displayDrawName(a[i] ?? '');if(name)ctx.fillText(name.length>24?name.slice(0,22)+'…':name,320,7,235);ctx.restore()}ctx.restore();ctx.beginPath();ctx.arc(360,360,47,0,7);ctx.fillStyle='#113d33';ctx.fill();ctx.fillStyle='#ffdf91';ctx.textAlign='center';ctx.font='bold 24px Georgia';ctx.fillText('PC',360,368)}
+function paintDrawWheel(canvas, labels, rotation) {
+  const ctx = canvas?.getContext('2d');
+  if (!ctx) return;
+  const step = 2 * Math.PI / Math.max(1, labels.length);
+  const colors = ['#28564a', '#edbd68', '#994731', '#efe5c9'];
+  ctx.clearRect(0, 0, 720, 720);
+  ctx.save();
+  ctx.translate(360, 360);
+  ctx.rotate(rotation - Math.PI / 2);
+  for (let index = 0; index < Math.max(1, labels.length); index++) {
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, 344, index * step, (index + 1) * step);
+    ctx.closePath();
+    ctx.fillStyle = colors[index % colors.length];
+    ctx.fill();
+    ctx.strokeStyle = '#183f36';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    const label = labels[index];
+    if (!label) continue;
+    ctx.save();
+    ctx.rotate((index + .5) * step);
+    ctx.fillStyle = index % 2 ? '#143d35' : '#fffbea';
+    ctx.font = 'bold ' + Math.max(12, Math.min(29, 650 / labels.length)) + 'px system-ui';
+    ctx.textAlign = 'right';
+    ctx.fillText(label.length > 24 ? label.slice(0, 22) + '…' : label, 320, 7, 235);
+    ctx.restore();
+  }
+  ctx.restore();
+  ctx.beginPath();
+  ctx.arc(360, 360, 47, 0, 2 * Math.PI);
+  ctx.fillStyle = '#113d33';
+  ctx.fill();
+  ctx.fillStyle = '#ffdf91';
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 24px Georgia';
+  ctx.fillText('PC', 360, 368);
+}
 function updateDrawWheel() {
-  if (cat === 3) { showDrawStatus(); return; }
+  if (cat === 3) {
+    showDrawStatus();
+    publishPresenter();
+    return;
+  }
   const roster = data[cat];
   const current = roster.draw.at(-1);
   const label = cat === 3 ? 'Posisi' : 'Urutan tampil';
@@ -845,8 +1052,9 @@ function updateDrawWheel() {
     el('history').append(item);
   }
   el('spin').textContent = left().length ? 'Putar untuk nomor ' + nextNumber : roster.names.length ? 'Undian selesai' : 'Isi daftar dahulu';
-  paint(left(), 0);
+  paintDrawWheel(el('wheel'), left().map(name => displayDrawName(name)), 0);
   showDrawStatus();
+  publishPresenter();
 }
 
 async function start() {
@@ -871,7 +1079,9 @@ async function start() {
     showDrawStatus();
     if (!(await writeDraw([[cats[cat], ...parseDrawName(remaining[index]), number]]))) return;
     el('setup').open = false;
-    await animateDraw(remaining, index);
+    drawAnimation = {labels: remaining.map(name => displayDrawName(name)), index};
+    publishPresenter();
+    await animateDraw(drawAnimation.labels, index);
     drawStatus = 'Nomor ' + number + ' tersimpan di Google Sheets.';
   } catch (error) {
     if (presenterCode) {
@@ -879,19 +1089,22 @@ async function start() {
       retryDrawAction = () => refreshPresenterRoster(true);
     }
   } finally {
+    drawAnimation = null;
     busy = false;
     if (el('wheel')) updateDrawWheel();
   }
 }
 
-function animateDraw(entries, index) {
+function animateDraw(labels, index) {
+  const canvas = el('wheel');
   const started = performance.now();
   const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 80 : 2800;
-  const target = 2 * Math.PI * (6 - (index + .5) / entries.length);
+  const target = 2 * Math.PI * (6 - (index + .5) / labels.length);
   return new Promise(resolve => {
     function frame(now) {
+      if (!canvas?.isConnected) { resolve(); return; }
       const progress = Math.min(1, (now - started) / duration);
-      paint(entries, target * (1 - (1 - progress) ** 4));
+      paintDrawWheel(canvas, labels, target * (1 - (1 - progress) ** 4));
       if (progress < 1) requestAnimationFrame(frame);
       else resolve();
     }
@@ -1134,11 +1347,11 @@ function refreshScoreTotal(row) {
   if (el('judgeCategory').value === '3') { output.textContent = ''; return; }
   const entered = judgeScoreSummary(current.map(input => input.checkValidity() ? input.valueAsNumber : NaN));
   output.textContent = entered.recorded
-    ? (entered.recorded === 4 ? 'Nilai juri ' : 'Nilai juri sementara ') + formatAwardScore(entered.score) : '';
+    ? 'Nilai juri ' + formatAwardScore(entered.score) + (entered.recorded < 4 ? ' · ' + entered.recorded + '/4 nilai' : '') : '';
   const panel = el('finalScore');
   const saved = judgeScoreSummary(row.cells.slice(3, 15));
   panel.textContent = saved.recorded === 12 ? 'Rata-rata tiga juri ' + formatAwardScore(saved.score)
-    : saved.recorded ? 'Rekap sementara ' + formatAwardScore(saved.score) + ' · ' + saved.recorded + '/12 nilai' : '';
+    : saved.recorded ? 'Rekap nilai ' + formatAwardScore(saved.score) + ' · ' + saved.recorded + '/12 nilai' : '';
 }
 function participantDrawNumber(cells) {
   const value = cells[18]; // Penilaian column S
@@ -1538,8 +1751,11 @@ if (judgingMode) {
   judgeView();
 } else if (mode === 'panduan') {
   rulesView();
+} else if (mode === 'layar') {
+  audienceView();
 } else if (presenterMode) {
   presenterLoginView();
+  initPresenterDisplay();
   const nav = document.querySelector('footer .row');
   const drawLink = document.createElement('button');
   drawLink.textContent = 'Undian';
