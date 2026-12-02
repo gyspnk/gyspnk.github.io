@@ -9,7 +9,7 @@
   <meta property="og:description" content="Grow in Christ, Be a Blessing! · Selasa, 8 Desember 2026">
   <meta property="og:image" content="https://gyspnk.github.io/pastoral-cup-2026/latihan-panggung.webp">
   <title>Pastoral Cup 2026 · Kelas 5–9</title>
-  <link rel="stylesheet" href="school-program.css?v=11">
+  <link rel="stylesheet" href="school-program.css?v=12">
 </head>
 <body>
 <main>
@@ -120,14 +120,38 @@ function calculateAwards(values, decisions) {
     rankAwardCategory(category, roster[category], index === 3, decisions));
   const overall = rankOverallClass(categories, decisions);
   const slides = categories.flatMap(category => category.podium
-    .map((participant, index) => ({...participant, category: category.name, title: 'Juara ' + (index + 1)}))
-    .reverse());
-  if (overall.winner) slides.push({title: 'Juara Umum', name: overall.winner.name});
+    .map((participant, index) => ({...participant, category: category.name, provisional: category.provisional,
+      title: awardPlace(category, participant, index)})).reverse());
+  if (overall.winner) slides.push({title: 'Juara Umum', name: overall.winner.name, provisional: overall.provisional});
   return {categories, overall, slides};
 }
 
+function awardPlace(category, participant, index) {
+  return category.provisional ? 'Peringkat ' + participant.rank : 'Juara ' + (index + 1);
+}
+
+function judgeScoreSummary(scores) {
+  let recorded = 0, usedWeight = 0, weighted = 0;
+  const criteria = weights.map((weight, index) => {
+    const values = [0, 4, 8].map(offset => scores[index + offset])
+      .filter(value => Number.isInteger(value) && value >= 0 && value <= 100);
+    if (!values.length) return 0;
+    recorded += values.length;
+    usedWeight += weight;
+    // Six is divisible by each possible judge count, so ties use exact numerator sums.
+    const meanSixths = values.reduce((sum, value) => sum + value, 0) * (6 / values.length);
+    weighted += meanSixths * weight;
+    return meanSixths;
+  });
+  return {score: usedWeight ? weighted / (6 * usedWeight) : null, criteria, recorded};
+}
+
+function formatAwardScore(score) {
+  return score.toLocaleString('id-ID', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+}
+
 function rankAwardCategory(name, participants, isBible, decisions) {
-  const result = {name, podium: [], rankings: [], choices: [], message: ''};
+  const result = {name, podium: [], rankings: [], choices: [], scored: [], provisional: false, message: ''};
   const keys = new Set(participants.map(({name, className}) =>
     JSON.stringify([name.normalize('NFC').toLowerCase(), className])));
   if (!participants.length) return {...result, message: 'Daftar peserta kosong.'};
@@ -146,17 +170,25 @@ function rankAwardCategory(name, participants, isBible, decisions) {
     return result;
   }
 
-  const missing = participants.filter(person => person.scores.length !== 12 ||
-    !person.scores.every(value => Number.isInteger(value) && value >= 0 && value <= 100)).length;
+  const scored = participants.map(person => ({...person, ...judgeScoreSummary(person.scores)}));
+  const missing = scored.filter(person => person.recorded < 12).length;
+  result.scored = scored.filter(person => person.recorded).sort((a, b) => b.score - a.score);
+  if (!result.scored.length) return {...result, message: 'Belum ada nilai juri.'};
   if (missing) {
-    return {...result, message: missing + ' peserta belum lengkap nilainya dari tiga juri.'};
+    result.provisional = true;
+    result.message = missing + ' peserta belum lengkap nilainya. Peringkat memakai nilai yang sudah masuk.';
+    let rank = 0;
+    result.rankings = result.scored.map((person, index) => {
+      if (index === 0 || result.scored[index - 1].score !== person.score) rank = index + 1;
+      return {...person, rank};
+    });
+    result.podium = result.rankings.filter(person => person.rank <= 3);
+    return result;
   }
 
-  const ordered = participants.map(person => {
-    const totals = weights.map((_, i) => person.scores[i] + person.scores[i + 4] + person.scores[i + 8]);
-    const weighted = totals.reduce((sum, score, i) => sum + score * weights[i], 0);
-    return {...person, order: [weighted, ...totals]};
-  }).sort((a, b) => a.order.reduce((difference, score, i) => difference || b.order[i] - score, 0));
+  const ordered = result.scored.map(person => ({...person, order: [person.score, ...person.criteria]}))
+    .sort((a, b) => a.order.reduce((difference, score, i) => difference || b.order[i] - score, 0));
+  result.scored = ordered;
 
   const groups = [];
   for (const person of ordered) {
@@ -195,18 +227,20 @@ function rankOverallClass(categories, decisions) {
     return {message: 'Juara Umum menunggu asal kelas di kolom C tab Penilaian.'};
   }
   const totals = new Map();
+  const provisional = categories.some(category => category.provisional);
   for (const {rankings} of categories) {
     const best = new Map();
     for (const [index, person] of rankings.entries()) {
       const grade = person.className[0];
-      if (!best.has(grade)) best.set(grade, [100, 75, 50][index] ?? 25);
+      if (!best.has(grade)) best.set(grade, [100, 75, 50][(person.rank ?? index + 1) - 1] ?? 25);
     }
     for (const [grade, points] of best) totals.set(grade, (totals.get(grade) ?? 0) + points);
   }
   const standings = [...totals].map(([id, points]) => ({id, name: 'Kelas ' + id, points}))
     .sort((a, b) => b.points - a.points || Number(a.id) - Number(b.id));
   const leaders = standings.filter(item => item.points === standings[0].points);
-  if (leaders.length === 1) return {standings, winner: leaders[0]};
+  if (leaders.length === 1) return {standings, winner: leaders[0], provisional};
+  if (provisional) return {standings, provisional, message: 'Poin sementara masih seri.'};
   const choice = {id: 'award-tie-overall', label: 'Kelas pemenang', candidates: leaders};
   const winner = leaders.find(item => item.id === decisions.get(choice.id));
   return {standings, choice, winner, message: 'Total poin seri. Pilih sesuai keputusan panitia.'};
@@ -252,11 +286,19 @@ function renderAwardReview({categories, overall}, decisions, refresh) {
     const parent = group(category.name);
     message(parent, category.message);
     for (const choice of category.choices) choiceField(parent, choice);
-    for (const [index, person] of category.podium.entries()) {
-      message(parent, 'Juara ' + (index + 1) + ' · ' + person.name);
+    const podiumIds = new Set(category.podium.map(person => person.id));
+    function participantLine(person, place) {
+      const details = [place, person.name];
+      if (Number.isFinite(person.score)) details.push(formatAwardScore(person.score));
+      if (person.recorded && person.recorded < 12) details.push(person.recorded + '/12 nilai');
+      message(parent, details.filter(Boolean).join(' · '));
     }
+    for (const [index, person] of category.podium.entries()) {
+      participantLine(person, awardPlace(category, person, index));
+    }
+    for (const person of category.scored) if (!podiumIds.has(person.id)) participantLine(person);
   }
-  const parent = group('Juara Umum');
+  const parent = group(overall.provisional ? 'Juara Umum sementara' : 'Juara Umum');
   for (const item of overall.standings ?? []) message(parent, item.name + ' · ' + item.points + ' poin');
   if (!overall.winner) message(parent, overall.message);
   if (overall.choice) choiceField(parent, overall.choice);
@@ -289,7 +331,8 @@ function renderAwardIntro() {
   const prepare = el('prepareAwards');
   let resultRows = [];
 
-  el('awardSaveStatus').textContent = announcedAwards.length ? 'Tekan → untuk mulai.' : '';
+  el('awardSaveStatus').textContent = announcedAwards.some(award => award.provisional)
+    ? 'Slide memuat hasil sementara. Tekan → untuk mulai.' : announcedAwards.length ? 'Tekan → untuk mulai.' : '';
   el('editAwards').onclick = () => {
     dialog.showModal();
     fetchButton.click();
@@ -326,9 +369,9 @@ function renderAwardIntro() {
     const results = calculateAwards(resultRows, decisions);
     renderAwardReview(results, decisions, refreshReview);
     if (focusedChoice) el(focusedChoice)?.focus();
-    status.textContent = results.overall.winner
-      ? 'Periksa hasil sebelum menyiapkan slide.'
-      : 'Hanya hasil yang siap yang akan masuk ke slide.';
+    status.textContent = results.slides.some(award => award.provisional)
+      ? 'Slide akan menandai hasil yang masih sementara.'
+      : results.slides.length ? 'Periksa hasil sebelum menyiapkan slide.' : 'Belum ada hasil untuk disiapkan.';
     prepare.disabled = !results.slides.length;
     prepare.onclick = () => {
       announcedAwards = results.slides;
@@ -339,20 +382,28 @@ function renderAwardIntro() {
   }
 }
 
-function renderAward({category, title, name, className}) {
+function renderAward({category, title, name, className, provisional, score}) {
   page.innerHTML = `<article class="award-reveal">
     <p class="award-category"></p>
+    <p class="award-provisional" hidden>Sementara</p>
     <h2></h2>
     <p class="award-name" hidden></p>
     <p class="award-class" hidden></p>
+    <p class="award-score" hidden></p>
   </article>`;
   const card = page.querySelector('.award-reveal');
   card.querySelector('.award-category').textContent = category || 'Pastoral Cup 2026';
   card.querySelector('h2').textContent = title;
+  card.querySelector('.award-provisional').hidden = !provisional;
   if (awardRevealed) {
     const winner = card.querySelector('.award-name');
     winner.textContent = name;
     winner.hidden = false;
+  }
+  if (awardRevealed && Number.isFinite(score)) {
+    const scoreLabel = card.querySelector('.award-score');
+    scoreLabel.textContent = 'Nilai ' + formatAwardScore(score);
+    scoreLabel.hidden = false;
   }
   if (awardRevealed && isTeamCategory(category) && className && name !== 'Kelas ' + className[0]) {
     const classLabel = card.querySelector('.award-class');
@@ -1081,10 +1132,13 @@ function refreshScoreTotal(row) {
   if (!output) return;
   const current = [...el('scoreFields').querySelectorAll('input')];
   if (el('judgeCategory').value === '3') { output.textContent = ''; return; }
-  const selected = current.every(input => input.value !== '' && input.checkValidity());
-  output.textContent = selected ? 'Nilai juri ' + current.reduce((sum, input, i) => sum + input.valueAsNumber * weights[i] / 100, 0).toFixed(2) : 'Isi keempat kriteria untuk menghitung nilai juri.';
+  const entered = judgeScoreSummary(current.map(input => input.checkValidity() ? input.valueAsNumber : NaN));
+  output.textContent = entered.recorded
+    ? (entered.recorded === 4 ? 'Nilai juri ' : 'Nilai juri sementara ') + formatAwardScore(entered.score) : '';
   const panel = el('finalScore');
-  panel.textContent = typeof row.cells[17] === 'number' ? 'Rata-rata tiga juri ' + row.cells[17].toFixed(2) : '';
+  const saved = judgeScoreSummary(row.cells.slice(3, 15));
+  panel.textContent = saved.recorded === 12 ? 'Rata-rata tiga juri ' + formatAwardScore(saved.score)
+    : saved.recorded ? 'Rekap sementara ' + formatAwardScore(saved.score) + ' · ' + saved.recorded + '/12 nilai' : '';
 }
 function participantDrawNumber(cells) {
   const value = cells[18]; // Penilaian column S
