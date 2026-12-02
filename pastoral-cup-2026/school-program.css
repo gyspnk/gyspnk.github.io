@@ -118,6 +118,65 @@ body.presenting .hero { min-height: clamp(420px, 72vh, 780px); }
 .session-art { margin-top: 8px; align-self: center; }
 .session-art img, .judge-art img { display: block; width: 100%; aspect-ratio: 1.21; object-fit: cover; border-radius: 4px; }
 
+.performance-session { grid-template-columns: minmax(0, 1fr) minmax(210px, 29%); gap: clamp(18px, 4vw, 62px); }
+.performance-session h2 { font-size: clamp(2.25rem, 5.4vw, 6rem) !important; }
+.performance-current {
+  margin-top: clamp(20px, 4vh, 42px);
+  padding: clamp(16px, 3.4vw, 48px);
+  background: var(--ink);
+  color: var(--white);
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+#performanceNumber { color: var(--gold); font-size: clamp(1rem, 1.8vw, 1.8rem); font-weight: 750; }
+.performance-current h3 { margin-top: .18em; font-size: clamp(2.2rem, 6.2vw, 6.5rem); line-height: 1.04; }
+#performanceClass { margin-top: .45em; font-size: clamp(1rem, 1.8vw, 1.65rem); }
+.performance-session .slide-note { font-size: clamp(.9rem, 1.25vw, 1.22rem); max-width: none; }
+.performance-recap { min-width: 0; border-inline-start: 1px solid var(--rule); padding-inline-start: clamp(14px, 2.4vw, 35px); }
+.performance-recap h3 { font-size: clamp(1.25rem, 2.3vw, 2.25rem); }
+.performance-recap p { color: var(--muted); }
+.performance-recap ol { max-height: 46vh; overflow-y: auto; margin: 6px 0 0; padding-inline-start: 1.65em; }
+.performance-recap li { margin-bottom: .3em; font-size: clamp(.9rem, 1.4vw, 1.26rem); overflow-wrap: anywhere; }
+.performance-recap li::marker { color: var(--accent); font-weight: 750; }
+
+.award-setup { margin-top: 22px; }
+.stage-view .award-setup { display: none; }
+#awardSaveStatus:not(:empty) { color: var(--muted); margin-top: 8px; }
+#awardSetup {
+  max-width: min(760px, calc(100% - 28px));
+  max-height: calc(100% - 28px);
+  padding: clamp(16px, 3vw, 30px);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
+}
+#awardSetup::backdrop { background: #102a25b3; }
+#awardSetupTitle { font-size: 1.8rem; }
+#awardInputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 12px; margin: 16px 0; }
+#awardInputs fieldset { min-width: 0; border: 1px solid var(--rule); }
+#awardInputs legend { font-weight: 700; }
+#awardInputs label { display: grid; gap: 4px; font-size: .9rem; margin: 4px 0 8px; }
+.award-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.award-reveal {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: clamp(10px, 2vh, 22px);
+  min-height: min(65vh, 690px);
+  padding: clamp(20px, 5vw, 72px);
+  border: 1px solid #edbd6870;
+  border-radius: 4px;
+  background: #143a33;
+  color: var(--white);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.award-category { font-size: clamp(1rem, 2.4vw, 2.25rem); font-weight: 650; }
+.award-reveal h2 { color: var(--gold); }
+.award-name { min-width: 0; max-width: 100%; font: 700 clamp(2rem, 6vw, 6.5rem)/1.05 var(--reading); }
+.award-class { font-size: clamp(1rem, 2vw, 1.9rem); }
+
 .stage { display: grid; grid-template-columns: minmax(250px, 1fr) minmax(220px, .92fr); gap: clamp(20px, 5vw, 76px); align-items: center; margin: 23px auto 0; max-width: 1020px; }
 .dial { position: relative; width: min(100%, 45vh, 450px); margin: auto; }
 .dial canvas { display: block; width: 100%; height: auto; }
@@ -186,7 +245,7 @@ input:invalid:not(:placeholder-shown):focus { border-color: var(--accent); }
 @keyframes arrive { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes picture-in { from { opacity: .35; clip-path: inset(2% 0 3% 0); } to { opacity: 1; clip-path: inset(0); } }
 @media (prefers-reduced-motion: no-preference) {
-  .hero-heading, .event-details, .session-copy, .program > h2, #agenda, .stage, .judge-overview { animation: arrive .34s ease-out both; }
+  .hero-heading, .event-details, .session-copy, .program > h2, #agenda, .stage, .judge-overview, .award-reveal { animation: arrive .34s ease-out both; }
   .hero-art img, .session-art { animation: picture-in .5s ease-out both; }
 }
 @media (max-width: 760px) {
@@ -204,6 +263,8 @@ input:invalid:not(:placeholder-shown):focus { border-color: var(--accent); }
   .stage { grid-template-columns: 1fr; }
   .dial { width: min(100%, 300px); }
   .session-art { margin-top: 0; max-width: 340px; }
+  .performance-recap { border-inline-start: 0; border-top: 1px solid var(--rule); padding: 12px 0 0; }
+  .performance-recap ol { max-height: none; }
   .judge-art img { max-height: 245px; }
   .judge-grid, #scoreFields:not(:empty) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .judge-grid label:last-child:nth-child(3) { grid-column: 1/-1; }
