@@ -170,12 +170,17 @@ function saveChanges(sheet, changes) {
     const first = Math.min(...edits.map(edit => edit.row));
     const last = Math.max(...edits.map(edit => edit.row));
     if (last > sheet.getMaxRows()) return {error: 'participant_changed'};
-    const participants = sheet.getRange(first, 1, last - first + 1, 2).getValues();
+    const participants = sheet.getRange(first, 1, last - first + 1, 3).getValues();
     for (const edit of edits) {
-      const [category, participant] = participants[edit.row - first];
+      const [category, participant, className] = participants[edit.row - first];
       if (category !== edit.category || participant !== edit.participant) return {error: 'participant_changed'};
+      const grade = String(className).trim()[0];
+      if (edit.column === 3 && grade && grade !== String(edit.value)) {
+        return {error: 'participant_changed'};
+      }
     }
     for (const {row, column, value} of edits) {
+      if (column === 3 && String(participants[row - first][2]).trim()) continue;
       sheet.getRange(row, column).setValue(value);
     }
     SpreadsheetApp.flush();
@@ -187,15 +192,20 @@ function saveChanges(sheet, changes) {
 
 function parseChange(change) {
   if (!change || typeof change.cell !== 'string' || typeof change.participant !== 'string' || !change.participant.trim()) return null;
-  const cell = /^([D-Q])([1-9]\d{0,3})$/.exec(change.cell);
+  const cell = /^([C-Q])([1-9]\d{0,3})$/.exec(change.cell);
   if (!cell || !CATEGORIES.includes(change.category)) return null;
   const row = Number(cell[2]);
   const column = cell[1].charCodeAt(0) - 64;
   const ranking = change.category === CATEGORIES[3];
-  if (row < FIRST_ROW || row > LAST_ROW || ranking !== (column >= 16)) return null;
+  if (row < FIRST_ROW || row > LAST_ROW) return null;
+  const value = change.value;
+  if (column === 3) {
+    if (TEAM_CATEGORIES.includes(change.category) || !Number.isInteger(value) || value < 5 || value > 9) return null;
+    return {cell: change.cell, row, column, category: change.category, participant: change.participant, value};
+  }
+  if (ranking !== (column >= 16)) return null;
   const min = ranking ? 1 : 0;
   const max = column === 16 ? 35 : column === 17 ? 999 : 100;
-  const value = change.value;
   if (value !== '' && (!Number.isInteger(value) || value < min || value > max)) return null;
   return {cell: change.cell, row, column, category: change.category, participant: change.participant, value};
 }

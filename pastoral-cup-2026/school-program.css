@@ -245,6 +245,10 @@ input:invalid:not(:placeholder-shown):focus { border-color: var(--accent); }
 #biblePodium { margin-top: 18px; }
 #biblePodiumFields { min-width: 0; border: 1px solid var(--rule); border-radius: 4px; padding: 14px 16px; }
 #biblePodiumFields legend { padding-inline: 6px; font-weight: 750; }
+.bible-rank { min-width: 0; display: grid; align-content: start; gap: 7px; }
+.bible-rank button { justify-self: start; font-size: .85rem; }
+#awardInputs details { margin-top: 8px; }
+#awardInputs summary { cursor: pointer; font-weight: 650; }
 #saveBiblePodium { margin-top: 14px; }
 #bibleSaveStatus:not(:empty) { margin-top: 8px; color: var(--muted); font-size: .91rem; }
 #bibleElimination:not(:empty) { margin-top: 18px; }
