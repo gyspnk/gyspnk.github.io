@@ -6,14 +6,15 @@
 4. Salin URL web app berakhiran `/exec` ke konstanta `judgeApi` di `pastoral-cup-2026/index.html`, lalu terbitkan melalui GitHub Pages. URL ini boleh ada di repositori. Simpan kode akses hanya di Script properties.
 5. Buka menu **Form Penilaian** dari jendela penyamaran. Cek penolakan kode yang salah, lalu masuk dengan kode panitia. Uji penyimpanan dengan baris peserta contoh dan bersihkan baris uji setelah nilai terlihat di tab **Penilaian**.
 
-Juri memakai satu kode bersama dan memilih nomor juri masing-masing. Kode disimpan di memori tab selama sesi. Jika kode diganti di Script properties, sesi lama perlu masuk lagi saat melakukan sinkronisasi. Rekap memakai kolom A–C untuk peserta dan D–Q untuk nilai. Pertahankan posisi baris peserta selama lomba.
+Presenter dan Form Penilaian memakai kode bersama dari `JUDGE_ACCESS_CODE`. Pemegang kode dapat mengirim daftar dan hasil undian di Presenter serta mengisi nilai di Form Penilaian. Kode disimpan di memori tab selama sesi. Jika kode diganti di Script properties, sesi lama perlu masuk lagi saat melakukan sinkronisasi. Rekap memakai kolom A–C untuk peserta dan D–Q untuk nilai. Pertahankan posisi baris peserta selama lomba.
 
 ## Daftar peserta dari Undian
 
-1. Di Presenter, buka **Undian** dan pilih cabang. Isi satu peserta atau tim per baris dalam format `Nama | Kelas`, misalnya `Benny | 5`. Klik **Simpan daftar**.
-2. Buka **Hubungkan ke Form Penilaian** dan masukkan kode operator dari sel F2 pada tab **Undian**. Peserta yang disimpan dikirim ke tab **Undian** dan tersedia di Form Penilaian sebelum roda diputar. Setelah terhubung, penambahan peserta dan hasil putaran berikutnya otomatis dikirim selama tab terbuka.
+1. Masuk ke Presenter dengan kode yang sama dengan Form Penilaian. Buka **Undian** dan pilih cabang. Isi satu peserta atau tim per baris dalam format `Nama | Kelas`, misalnya `Benny | 5`. Klik **Simpan daftar**.
+2. Peserta yang disimpan dikirim ke tab **Undian** dan tersedia di Form Penilaian sebelum roda diputar. Penambahan peserta dan hasil putaran berikutnya otomatis dikirim selama sesi Presenter aktif.
 3. Jika daftar diisi langsung di tab **Undian**, masukkan cabang, nama, dan kelas di A–C. Nomor undian di D boleh kosong. Form Penilaian menarik peserta baru saat membaca ulang rekap.
 
 Pengiriman ulang mencocokkan cabang, nama, dan kelas. Nomor yang sudah tercatat dilindungi dari penimpaan. Peserta baru ditambahkan di bawah data yang ada, sehingga nomor baris untuk nilai tetap sama. Koreksi entri yang sudah tersambung melalui tab **Undian** dan **Penilaian** sebelum penilaian dimulai.
 
-Untuk mengaktifkan pengiriman dari Presenter, panitia menyiapkan kode operator acak 24 karakter heksadesimal yang berbeda dari kode juri. Simpan kode operator di sel F2 pada tab Undian di rekap internal.
+Di bagian pengumuman Presenter, **Ambil hasil juri** menggunakan sesi Presenter untuk membaca hasil terbaru dari Sheets.
+

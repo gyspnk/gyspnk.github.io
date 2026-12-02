@@ -9,7 +9,7 @@
   <meta property="og:description" content="Grow in Christ, Be a Blessing! · Selasa, 8 Desember 2026">
   <meta property="og:image" content="https://gyspnk.github.io/pastoral-cup-2026/latihan-panggung.webp">
   <title>Pastoral Cup 2026 · Kelas 5–9</title>
-  <link rel="stylesheet" href="school-program.css?v=7">
+  <link rel="stylesheet" href="school-program.css?v=8">
 </head>
 <body>
 <main>
@@ -50,12 +50,12 @@ let data=cats.map(()=>({names:[],draw:[]})),slide=-2,cat=0,busy=false,angle=0;
 let performanceIndex = 0;
 let announcedAwards = [];
 let awardRevealed = false;
-let drawCode = '', drawSyncing = false, drawDirty = false, drawStatus = '';
+let presenterCode = '', drawSyncing = false, drawDirty = false, drawStatus = '';
 try{const d=JSON.parse(localStorage.getItem(key));if(Array.isArray(d)&&d.length===4&&d.every(x=>Array.isArray(x.names)&&Array.isArray(x.draw)))data=d}catch{}
 function save(){try{localStorage.setItem(key,JSON.stringify(data))}catch{alert('Browser tidak dapat menyimpan hasil. Salin rekap sebelum menutup halaman.')}}
 
 function go(i, fromEnd = false) {
-  if (busy) return;
+  if (busy || !presenterCode) return;
   slide = Math.max(-2, Math.min(awardIntroSlide + announcedAwards.length, i));
   awardRevealed = fromEnd && slide > awardIntroSlide;
   const order = data[performanceCategories[slide]]?.draw;
@@ -64,7 +64,7 @@ function go(i, fromEnd = false) {
 }
 
 function step(direction) {
-  if (busy || (direction < 0 && prev.disabled) || (direction > 0 && next.disabled)) return;
+  if (!presenterCode || busy || (direction < 0 && prev.disabled) || (direction > 0 && next.disabled)) return;
   if (slide > awardIntroSlide && awardRevealed === (direction < 0)) {
     awardRevealed = !awardRevealed;
     render();
@@ -274,14 +274,8 @@ function renderAwardIntro() {
     </div>
   </div>
   <dialog id="awardSetup" aria-labelledby="awardSetupTitle">
-    <form id="awardLoad">
-      <h3 id="awardSetupTitle">Hasil juara</h3>
-      <div class="award-login">
-        <label for="awardCode">Kode akses juri</label>
-        <input id="awardCode" type="password" autocomplete="off" maxlength="64" required>
-        <button id="awardFetch" type="submit">Ambil dari Sheets</button>
-      </div>
-    </form>
+    <h3 id="awardSetupTitle">Hasil juara</h3>
+    <button id="awardFetch" type="button">Ambil ulang dari Sheets</button>
     <p id="awardLoadStatus" role="status"></p>
     <div id="awardInputs"></div>
     <div class="award-actions">
@@ -293,18 +287,18 @@ function renderAwardIntro() {
   const dialog = el('awardSetup');
   const decisions = new Map();
   const status = el('awardLoadStatus');
-  const input = el('awardCode');
   const fetchButton = el('awardFetch');
   const prepare = el('prepareAwards');
   let resultRows = [];
 
   el('awardSaveStatus').textContent = announcedAwards.length ? 'Tekan → untuk mulai.' : '';
-  el('editAwards').onclick = () => dialog.showModal();
+  el('editAwards').onclick = () => {
+    dialog.showModal();
+    if (!resultRows.length) fetchButton.click();
+  };
   el('cancelAwards').onclick = () => dialog.close();
-  dialog.addEventListener('close', () => { input.value = ''; });
-  el('awardLoad').onsubmit = async event => {
-    event.preventDefault();
-    const code = input.value.trim();
+  fetchButton.onclick = async () => {
+    const code = presenterCode;
     if (!code || fetchButton.disabled) return;
     fetchButton.disabled = true;
     prepare.disabled = true;
@@ -312,12 +306,16 @@ function renderAwardIntro() {
     status.textContent = 'Mengambil nilai juri…';
     try {
       const result = await postJudgeRequest({action: 'load', code});
-      if (result.error === 'invalid_code') throw new Error('Kode akses tidak cocok.');
+      if (code !== presenterCode) return;
+      if (result.error === 'invalid_code') {
+        dialog.close();
+        expirePresenterSession();
+        return;
+      }
       if (!result.ok || !Array.isArray(result.values)) throw new Error('Hasil juri belum bisa diambil.');
       if (result.drawWarning) throw new Error('Sebagian peserta belum tersinkron dari Undian. Periksa rekap.');
       resultRows = result.values;
       decisions.clear();
-      input.value = '';
       refreshReview();
     } catch (error) {
       status.textContent = error.message;
@@ -453,7 +451,7 @@ function render() {
     return;
   }
   page.innerHTML = title;
-page.innerHTML+='<div class="stage"><div class="dial"><canvas id="wheel" width="720" height="720"></canvas></div><div><select id="category" aria-label="Cabang lomba"></select><details id="setup"><summary>Daftar peserta atau tim</summary><label for="names">Satu peserta atau tim per baris, misalnya Benny | 5.</label><textarea id="names"></textarea><button id="apply">Simpan daftar</button></details><p id="result" aria-live="polite"></p><button class="primary" id="spin">Putar roda</button><details><summary id="count"></summary><ol id="history"></ol></details><details id="drawConnection"><summary>Hubungkan ke Form Penilaian</summary><form id="drawLogin"><label for="drawCode">Kode operator Undian</label><input id="drawCode" type="password" autocomplete="off" maxlength="64" required><button id="drawConnect">Hubungkan</button></form><button id="retryDraw" hidden>Coba sinkronkan lagi</button></details><p id="drawStatus" role="status"></p><button id="copy">Salin rekap semua cabang</button></div></div>';
+page.innerHTML+='<div class="stage"><div class="dial"><canvas id="wheel" width="720" height="720"></canvas></div><div><select id="category" aria-label="Cabang lomba"></select><details id="setup"><summary>Daftar peserta atau tim</summary><label for="names">Satu peserta atau tim per baris, misalnya Benny | 5.</label><textarea id="names"></textarea><button id="apply">Simpan daftar</button></details><p id="drawStatus" role="status"></p><button id="retryDraw" hidden>Coba sinkronkan lagi</button><p id="result" aria-live="polite"></p><button class="primary" id="spin">Putar roda</button><details><summary id="count"></summary><ol id="history"></ol></details><button id="copy">Salin rekap semua cabang</button></div></div>';
 const category=el('category'),setup=el('setup'),names=el('names'),apply=el('apply'),spin=el('spin'),copy=el('copy');
 cats.forEach((c,i)=>category.add(new Option(c,i)));
 category.value=cat;
@@ -464,7 +462,7 @@ setup.open=!d.names.length;
 apply.onclick=()=>{
   const entries=names.value.split(/\n/).map(n=>n.trim()).filter(Boolean);
   if(new Set(entries).size!==entries.length)return alert('Ada entri yang sama. Periksa nama dan kelas peserta.');
-  if(JSON.stringify(entries)===JSON.stringify(d.names)){setup.open=false;return}
+  if(JSON.stringify(entries)===JSON.stringify(d.names)){setup.open=false;if(entries.length)queueDrawSync();return}
   const removed=d.names.some(name=>!entries.includes(name));
   if(removed&&drawSyncing)return alert('Tunggu daftar selesai dikirim.');
   if((d.publishedNames || []).some(name=>!entries.includes(name)))return alert('Peserta ini sudah masuk ke rekap. Koreksi melalui tab Undian dan Penilaian di Google Sheets.');
@@ -477,13 +475,6 @@ spin.onclick=start;
 copy.onclick=async()=>{
   const t=cats.map((c,i)=>c+'\n'+data[i].draw.map((n,j)=>(j+1)+'. '+displayDrawName(n)).join('\n')).join('\n\n');
   try{await navigator.clipboard.writeText(t);copy.textContent='Rekap tersalin'}catch{prompt('Salin rekap berikut',t)}
-};
-el('drawLogin').onsubmit=event=>{
-  event.preventDefault();
-  const input=el('drawCode');
-  drawCode=input.value.trim();
-  input.value='';
-  queueDrawSync();
 };
 el('retryDraw').onclick=queueDrawSync;
 showDrawStatus();
@@ -522,12 +513,71 @@ function drawEntries() {
 function showDrawStatus() {
   if (!el('drawStatus')) return;
   el('drawStatus').textContent = drawStatus;
-  el('drawLogin').hidden = Boolean(drawCode);
-  el('retryDraw').hidden = !drawCode || drawSyncing || !drawDirty;
+  el('retryDraw').hidden = !presenterCode || drawSyncing || !drawDirty;
+}
+
+function presenterLoginView(message = '') {
+  document.body.classList.remove('presenting');
+  showStage(false);
+  document.body.classList.add('judging');
+  document.querySelector('footer').hidden = true;
+  page.className = '';
+  page.innerHTML = `<div class="judge-overview">
+    <div>
+      <h1 class="judge-title">Presenter</h1>
+      <p class="judge-help">Gunakan kode yang sama dengan Form Penilaian.</p>
+      <form id="judgeLogin">
+        <label for="presenterCode">Kode akses</label>
+        <input id="presenterCode" type="password" autocomplete="off" maxlength="64" required>
+        <button id="presenterSubmit" type="submit" class="primary">Masuk</button>
+      </form>
+      <p id="syncStatus" role="status"></p>
+      <div class="judge-actions"><a href="./">Menu utama</a></div>
+    </div>
+    <figure class="judge-art"><img src="perlengkapan-panggung.webp" alt=""></figure>
+  </div>`;
+  el('syncStatus').textContent = message;
+  el('judgeLogin').onsubmit = connectPresenter;
+}
+
+function expirePresenterSession() {
+  presenterCode = '';
+  busy = false;
+  drawDirty = true;
+  announcedAwards = [];
+  slide = -2;
+  presenterLoginView('Akses Presenter berakhir. Masuk lagi untuk melanjutkan.');
+}
+
+async function connectPresenter(event) {
+  event.preventDefault();
+  const input = el('presenterCode'), submit = el('presenterSubmit'), status = el('syncStatus');
+  const code = input.value.trim();
+  if (!code || submit.disabled) return;
+  submit.disabled = true;
+  status.textContent = 'Memeriksa kode akses…';
+  try {
+    const result = await postJudgeRequest({action: 'presenter_login', code});
+    if (result.error === 'invalid_code') throw new Error('Kode akses tidak cocok.');
+    if (!result.ok) throw new Error('Akses Presenter belum siap. Coba lagi.');
+    presenterCode = code;
+    input.value = '';
+    document.body.classList.remove('judging');
+    document.body.classList.add('presenting');
+    document.querySelector('footer').hidden = false;
+    render();
+    if (data.some(category => category.names.length)) queueDrawSync();
+    next.focus();
+  } catch (error) {
+    status.textContent = error.message;
+    input.select();
+  } finally {
+    submit.disabled = false;
+  }
 }
 
 async function queueDrawSync() {
-  if (!drawCode) return;
+  if (!presenterCode) return;
   drawDirty = true;
   if (drawSyncing) return;
   drawSyncing = true;
@@ -538,10 +588,12 @@ async function queueDrawSync() {
       const submittedNames = data.map(item => [...item.names]);
       drawStatus = 'Mengirim ke Form Penilaian…';
       showDrawStatus();
-      const result = await postJudgeRequest({action: 'sync_draw', code: drawCode, entries});
+      const code = presenterCode;
+      const result = await postJudgeRequest({action: 'sync_draw', code, entries});
+      if (code !== presenterCode) return;
       if (result.error === 'invalid_code') {
-        drawCode = '';
-        throw new Error('Kode operator Undian tidak cocok.');
+        expirePresenterSession();
+        return;
       }
       if (result.error === 'draw_conflict') throw new Error('Nomor atau peserta bentrok dengan tab Undian. Periksa rekap.');
       if (result.error === 'draw_capacity') throw new Error('Kapasitas rekap sudah penuh.');
@@ -563,7 +615,7 @@ async function queueDrawSync() {
 function left(){return data[cat].names.filter(n=>!data[cat].draw.includes(n))}
 function paint(a,rot){const ctx=el('wheel').getContext('2d'),num=a.length||1,step=2*Math.PI/num;ctx.clearRect(0,0,720,720);ctx.save();ctx.translate(360,360);ctx.rotate(rot-Math.PI/2);for(let i=0;i<num;i++){ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,344,i*step,(i+1)*step);ctx.closePath();ctx.fillStyle=['#28564a','#edbd68','#994731','#efe5c9'][i%4];ctx.fill();ctx.strokeStyle='#183f36';ctx.lineWidth=2;ctx.stroke();ctx.save();ctx.rotate((i+.5)*step);ctx.fillStyle=i%2?'#143d35':'#fffbea';ctx.font='bold '+Math.max(12,Math.min(29,650/num))+'px system-ui';ctx.textAlign='right';const name=a[i];if(name)ctx.fillText(name.length>24?name.slice(0,22)+'…':name,320,7,235);ctx.restore()}ctx.restore();ctx.beginPath();ctx.arc(360,360,47,0,7);ctx.fillStyle='#113d33';ctx.fill();ctx.fillStyle='#ffdf91';ctx.textAlign='center';ctx.font='bold 24px Georgia';ctx.fillText('PC',360,368)}
 function update(){const result=el('result'),count=el('count'),history=el('history'),spin=el('spin');const d=data[cat],a=left(),label=cat===3?'Posisi':'Urutan tampil';result.textContent=d.draw.length?label+' '+d.draw.length+' · '+displayDrawName(d.draw.at(-1)):'Siap menentukan '+label.toLowerCase();count.textContent='Hasil undian ('+d.draw.length+'/'+d.names.length+')';history.replaceChildren();for(const n of d.draw){let li=document.createElement('li');li.textContent=displayDrawName(n);history.append(li)}spin.disabled=!a.length;spin.textContent=a.length?'Putar untuk nomor '+(d.draw.length+1):d.names.length?'Undian selesai':'Isi daftar dahulu';paint(a,angle)}
-function start(){const category=el('category'),setup=el('setup'),apply=el('apply'),spin=el('spin');const a=left();if(busy||!a.length)return;busy=true;setup.open=false;for(const b of [category,apply,spin,prev,next,schedule])b.disabled=true;const i=Math.floor(Math.random()*a.length),turn=2*Math.PI,target=turn*(5+(1-(i+.5)/a.length)),t=performance.now(),duration=matchMedia('(prefers-reduced-motion: reduce)').matches?80:2800;function frame(now){const p=Math.min(1,(now-t)/duration);paint(a,target*(1-(1-p)**4));if(p<1)return requestAnimationFrame(frame);data[cat].draw.push(a[i]);save();busy=false;angle=0;update();paint(a,target);category.disabled=apply.disabled=prev.disabled=next.disabled=schedule.disabled=false;queueDrawSync()}requestAnimationFrame(frame)}
+function start(){const category=el('category'),setup=el('setup'),apply=el('apply'),spin=el('spin');const a=left();if(busy||!a.length)return;busy=true;setup.open=false;for(const b of [category,apply,spin,prev,next,schedule])b.disabled=true;const i=Math.floor(Math.random()*a.length),turn=2*Math.PI,target=turn*(5+(1-(i+.5)/a.length)),t=performance.now(),duration=matchMedia('(prefers-reduced-motion: reduce)').matches?80:2800;function frame(now){if(!presenterCode)return;const p=Math.min(1,(now-t)/duration);paint(a,target*(1-(1-p)**4));if(p<1)return requestAnimationFrame(frame);data[cat].draw.push(a[i]);save();busy=false;angle=0;update();paint(a,target);category.disabled=apply.disabled=prev.disabled=next.disabled=schedule.disabled=false;queueDrawSync()}requestAnimationFrame(frame)}
 prev.onclick = () => step(-1);
 next.onclick = () => step(1);
 schedule.onclick = () => go(-1);
@@ -589,7 +641,7 @@ full.onclick = async () => {
 };
 document.addEventListener('fullscreenchange', () => showStage(Boolean(document.fullscreenElement)));
 document.addEventListener('keydown', event => {
-  if (!presenterMode || el('awardSetup')?.open || ['TEXTAREA','SELECT','INPUT'].includes(event.target.tagName)) return;
+  if (!presenterMode || !presenterCode || el('awardSetup')?.open || ['TEXTAREA','SELECT','INPUT'].includes(event.target.tagName)) return;
   if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
     event.preventDefault();
     if (!event.repeat) step(event.key === 'ArrowRight' ? 1 : -1);
@@ -980,9 +1032,7 @@ if (judgingMode) {
 } else if (mode === 'panduan') {
   rulesView();
 } else if (presenterMode) {
-  document.body.classList.add('presenting');
-  document.querySelector('footer').hidden = false;
-  render();
+  presenterLoginView();
   const nav = document.querySelector('footer .row');
   const drawLink = document.createElement('button');
   drawLink.textContent = 'Undian';

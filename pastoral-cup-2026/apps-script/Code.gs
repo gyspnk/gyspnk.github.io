@@ -13,27 +13,21 @@ function doPost(event) {
     } catch {
       return reply({error: 'bad_request'});
     }
-    if (!request || !['load', 'save', 'sync_draw'].includes(request.action)) return reply({error: 'bad_request'});
+    if (!request || !['load', 'save', 'presenter_login', 'sync_draw'].includes(request.action)) return reply({error: 'bad_request'});
 
     const properties = PropertiesService.getScriptProperties();
     const sheetId = properties.getProperty('SPREADSHEET_ID');
-    if (!sheetId) return reply({error: 'not_configured'});
-    const upload = request.action === 'sync_draw';
-    if (!upload) {
-      const expected = properties.getProperty('JUDGE_ACCESS_CODE');
-      if (!expected || !/^[a-f0-9]{24}$/i.test(expected)) return reply({error: 'not_configured'});
-      if (!sameCode(request.code, expected)) return reply({error: 'invalid_code'});
-    }
+    const expected = properties.getProperty('JUDGE_ACCESS_CODE');
+    if (!sheetId || !expected || !/^[a-f0-9]{24}$/i.test(expected)) return reply({error: 'not_configured'});
+    if (!sameCode(request.code, expected)) return reply({error: 'invalid_code'});
+    if (request.action === 'presenter_login') return reply({ok: true});
 
     const spreadsheet = SpreadsheetApp.openById(sheetId);
     const sheet = spreadsheet.getSheetByName('Penilaian');
     if (!sheet) return reply({error: 'not_configured'});
-    if (upload) {
+    if (request.action === 'sync_draw') {
       const draw = spreadsheet.getSheetByName('Undian');
       if (!draw) return reply({error: 'not_configured'});
-      const expected = draw.getRange('F2').getDisplayValue();
-      if (!/^[a-f0-9]{24}$/i.test(expected)) return reply({error: 'not_configured'});
-      if (!sameCode(request.code, expected)) return reply({error: 'invalid_code'});
       const incoming = parseDrawEntries(request.entries);
       if (!incoming) return reply({error: 'bad_draw'});
       return reply(syncDraw(draw, sheet, incoming));
