@@ -9,12 +9,12 @@
   <meta property="og:description" content="Grow in Christ, Be a Blessing! · Selasa, 8 Desember 2026">
   <meta property="og:image" content="https://gyspnk.github.io/pastoral-cup-2026/latihan-panggung.webp">
   <title>Pastoral Cup 2026 · Kelas 5–9</title>
-  <link rel="stylesheet" href="school-program.css?v=14">
+  <link rel="stylesheet" href="school-program.css?v=15">
 </head>
 <body>
 <main>
   <header class="masthead">
-    <a href="./">Sekolah Kristen Kanaan Kubu Raya</a>
+    <a href="?">Sekolah Kristen Kanaan Kubu Raya</a>
   </header>
   <section id="page"></section>
   <footer class="presenter-controls" hidden>
@@ -47,13 +47,16 @@ const events=[
 ['08.50–09.30','Dance beregu',artsTiming[1],'Timer dimulai sejak musik atau gerakan pertama.'],
 ['09.30–09.40','Istirahat','Sesi berikutnya dimulai pukul 09.40 WIB. Peserta vokal grup bersiap di area tunggu.'],
 ['09.40–10.10','Vokal grup rohani',artsTiming[2]],
-['10.10–11.00','Ranking 1 Alkitab','Semua peserta mulai bersama. Pilih A, B, atau C dan angkat jawaban serentak saat aba-aba.','10.10 Arahan dan contoh · 10.15 Eliminasi · 10.45 Penentu atau verifikasi · 10.55 Waktu cadangan'],
+['10.10–11.00','Ranking 1 Alkitab','Pilih satu kartu A–D. Angkat jawaban saat aba-aba.','20 detik setelah semua pilihan selesai dibacakan.'],
 ['11.00–11.30','Verifikasi hasil dan persiapan hadiah','Periksa kelengkapan nilai tiga juri untuk lomba seni dan pastikan hasil sebelum pengumuman.','Untuk Juara Umum, peringkat 1 / 2 / 3 / 4 dan seterusnya bernilai 100 / 75 / 50 / 25. Jumlahkan satu poin tertinggi tiap kelas dari setiap cabang.'],
 ['11.30–12.00','Pengumuman juara lomba dan Juara Umum','']];
 const cats=['Vokal solo','Dance beregu','Vokal grup rohani','Ranking 1 Alkitab'],el=id=>document.getElementById(id);
 const isTeamCategory = category => category === cats[1] || category === cats[2];
 const performanceCategories = {3: 0, 4: 1, 6: 2};
 const awardIntroSlide = events.length - 1;
+const quizSlide = 7, mainQuestionCount = 40, tieQuestionCount = 3, quizSeconds = 20;
+const quizLetters = ['A', 'B', 'C', 'D'];
+let quizBank = [], quizFrame = -1, quizDeadline = null, quizClock, quizImportStatus = '';
 let data=presenterRoster([]),slide=-2,cat=0,busy=false;
 let performanceIndex = 0;
 let announcedAwards = [];
@@ -68,6 +71,8 @@ let audienceWindow = null, audienceReady = false, lastAudienceState = '', audien
 function go(i, fromEnd = false) {
   if (busy || drawAction || !presenterCode) return;
   slide = Math.max(-2, Math.min(awardIntroSlide + announcedAwards.length, i));
+  quizFrame = -1;
+  quizDeadline = null;
   awardRevealed = fromEnd && slide > awardIntroSlide;
   const order = data[performanceCategories[slide]]?.draw;
   performanceIndex = fromEnd && order?.length ? order.length - 1 : 0;
@@ -77,6 +82,13 @@ function go(i, fromEnd = false) {
 
 function step(direction) {
   if (!presenterCode || busy || (direction < 0 && prev.disabled) || (direction > 0 && next.disabled)) return;
+  if (slide === quizSlide && quizBank.length) {
+    const target = quizFrame + direction;
+    if (target >= -1 && target < quizBank.length * 2) {
+      showQuizFrame(target);
+      return;
+    }
+  }
   if (slide > awardIntroSlide && awardRevealed === (direction < 0)) {
     awardRevealed = !awardRevealed;
     render();
@@ -104,7 +116,15 @@ function performanceSnapshot() {
 
 function renderPerformance({name, number, total, recap: shown}) {
   el('performanceNumber').textContent = 'Urutan tampil ' + number + (number <= total ? ' dari ' + total : '');
-  el('performanceName').textContent = name;
+  const heading = el('performanceName');
+  if (heading.textContent !== name) {
+    heading.textContent = name;
+    if (matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+      heading.getAnimations().forEach(animation => animation.cancel());
+      heading.animate([{opacity: .45, transform: 'translateY(5px)'}, {opacity: 1, transform: 'none'}],
+        {duration: 200, easing: 'ease-out'});
+    }
+  }
 
   const recap = el('performanceRecap');
   recap.replaceChildren();
@@ -426,12 +446,13 @@ function renderAwardIntro() {
 }
 
 function renderAward({category, title, name, className, score}, revealed) {
-  page.innerHTML = `<article class="award-reveal">
-    <p class="award-category"></p>
-    <h2></h2>
-    <p class="award-name" hidden></p>
-    <p class="award-class" hidden></p>
-    <p class="award-score" hidden></p>
+  page.innerHTML = `<article class="award-reveal${revealed ? ' award-open' : ''}">
+    <div class="award-heading"><p class="award-category"></p><h2></h2></div>
+    <div class="award-details">
+      <p class="award-name" hidden></p>
+      <p class="award-class" hidden></p>
+      <p class="award-score" hidden></p>
+    </div>
   </article>`;
   const card = page.querySelector('.award-reveal');
   card.querySelector('.award-category').textContent = category || 'Pastoral Cup 2026';
@@ -460,13 +481,16 @@ function render(audience) {
     prev.disabled = slide === -2 || busy;
     next.disabled = (slide === awardIntroSlide + awards.length && (!awards.length || awardRevealed)) || busy;
     schedule.disabled = busy;
-    el('slidePosition').textContent = (slide + 3) + ' / ' + (events.length + awards.length + 2);
+    const quizPages = quizBank.length * 2;
+    const position = slide + 3 + (slide > quizSlide ? quizPages : slide === quizSlide ? quizFrame + 1 : 0);
+    el('slidePosition').textContent = position + ' / ' + (events.length + awards.length + quizPages + 2);
   }
   renderSlide(currentSlide, audience);
   if (!audience && presenterCode) publishPresenter();
 }
 
 function renderSlide(slide, audience) {
+  clearInterval(quizClock);
   page.className = slide === -2 ? 'cover' : slide === -1 ? 'program' : slide === 2 ? 'draw' : slide >= awardIntroSlide ? 'awards' : 'session';
   page.dataset.slide = slide;
   if (slide === -2) {
@@ -515,6 +539,10 @@ function renderSlide(slide, audience) {
     }
     return;
   }
+  if (slide === quizSlide) {
+    renderQuiz(audience ? audience.quiz : quizSnapshot(), Boolean(audience));
+    return;
+  }
   const event = events[slide];
   const title = '<p class="slide-time">' + event[0] + ' WIB</p><h2>' + event[1] + '</h2>';
   const performance = audience ? audience.performance : performanceSnapshot();
@@ -546,7 +574,165 @@ function renderSlide(slide, audience) {
   else renderDraw(title);
 }
 
+function quizQuestionLabel(index) {
+  return index < mainQuestionCount
+    ? 'Soal ' + (index + 1) + ' / ' + mainQuestionCount
+    : 'Soal penentu ' + (index - mainQuestionCount + 1) + ' / ' + tieQuestionCount;
+}
+
+function readQuizBank(documentSource) {
+  const source = documentSource.getElementById('ranking-one-bank');
+  if (!source || source.type !== 'application/json') throw new Error('Pilih paket HTML Ranking 1 untuk panitia.');
+  const bank = JSON.parse(source.textContent);
+  const validText = value => typeof value === 'string' && Boolean(value.trim());
+  if (!Array.isArray(bank) || bank.length !== mainQuestionCount + tieQuestionCount ||
+      bank.some((item, index) => !item || item.number !== index + 1 || !validText(item.question) ||
+        !Array.isArray(item.options) || item.options.length !== quizLetters.length ||
+        !item.options.every(validText) || new Set(item.options).size !== quizLetters.length ||
+        !quizLetters.includes(item.answer) || !validText(item.reference))) {
+    throw new Error('Paket harus memuat 40 soal utama dan 3 soal penentu dengan opsi A–D dan kunci.');
+  }
+  return bank;
+}
+
+async function importQuizBank(file) {
+  if (!file) return;
+  try {
+    const html = new DOMParser().parseFromString(await file.text(), 'text/html');
+    if (!presenterCode || slide !== quizSlide || quizFrame !== -1) return;
+    quizBank = readQuizBank(html);
+    quizImportStatus = quizBank.length + ' soal siap.';
+  } catch (error) {
+    quizImportStatus = error instanceof SyntaxError ? 'Paket soal tidak dapat dibaca.' : error.message;
+  }
+  if (presenterCode && slide === quizSlide && quizFrame === -1) render();
+}
+
+function showQuizFrame(frame) {
+  quizFrame = frame;
+  quizDeadline = null;
+  render();
+}
+
+function quizSnapshot() {
+  if (quizFrame < 0) return null;
+  const index = Math.floor(quizFrame / 2);
+  const {question, options, answer, reference} = quizBank[index];
+  const frame = {label: quizQuestionLabel(index), question, options, deadline: quizDeadline};
+  return quizFrame % 2 ? {...frame, answer, reference} : frame;
+}
+
+function startQuizClock(deadline) {
+  const timer = el('quizTimer');
+  if (!timer) return;
+  const readout = el('quizSeconds');
+  const tick = () => {
+    const remaining = deadline === null ? quizSeconds : Math.max(0, (deadline - Date.now()) / 1000);
+    const seconds = String(Math.ceil(remaining));
+    if (seconds !== readout.textContent) readout.textContent = seconds;
+    timer.style.setProperty('--time-left', remaining / quizSeconds);
+    timer.classList.toggle('time-up', remaining === 0);
+    if (remaining === 0) clearInterval(quizClock);
+    return remaining;
+  };
+  if (tick() && deadline !== null) quizClock = setInterval(tick, 100);
+}
+
+function renderQuiz(frame, audience) {
+  page.className = 'quiz';
+  if (!frame) {
+    page.innerHTML = `<article class="quiz-board quiz-intro">
+      <div>
+        <p class="quiz-kicker">10.10–11.00 WIB</p>
+        <h2>Ranking 1 Alkitab</h2>
+        <p class="quiz-intro-lead">Pilih satu kartu. Angkat saat aba-aba.</p>
+        <p>20 detik setelah semua pilihan dibacakan.</p>
+      </div>
+      <div class="quiz-card-pairs" aria-label="Kartu dua sisi A dan B, serta C dan D">
+        ${quizLetters.map(letter => '<span class="quiz-letter" data-choice="' + letter + '">' + letter + '</span>').join('')}
+      </div>
+    </article>`;
+    if (audience) return;
+    const operator = document.createElement('div');
+    operator.className = 'quiz-actions';
+    operator.innerHTML = `<p>40 soal utama · 3 soal penentu. Saat seri, kartu benar yang terangkat paling cepat mendapat satu poin. Best of 3.</p>
+      ${quizBank.length
+        ? '<button id="startQuiz" class="primary" type="button">Mulai soal 1</button><button id="goToTie" type="button">Babak penentu</button>'
+        : '<label for="quizBankFile">Muat paket HTML panitia</label><input id="quizBankFile" type="file" accept=".html,text/html">'}
+      <span id="quizImportStatus" role="status"></span>`;
+    page.append(operator);
+    el('quizImportStatus').textContent = quizImportStatus;
+    if (quizBank.length) {
+      el('startQuiz').onclick = () => showQuizFrame(0);
+      el('goToTie').onclick = () => showQuizFrame(mainQuestionCount * 2);
+    } else {
+      el('quizBankFile').onchange = event => importQuizBank(event.target.files[0]);
+    }
+    return;
+  }
+
+  page.innerHTML = `<article class="quiz-board${frame.answer ? ' quiz-reveal' : ''}">
+    <header class="quiz-header">
+      <p class="quiz-kicker"></p>
+      ${frame.answer
+        ? '<p class="quiz-reveal-label">Jawaban benar</p>'
+        : '<div class="quiz-timer" id="quizTimer" role="timer"><strong id="quizSeconds">20</strong><span>detik</span><i aria-hidden="true"></i></div>'}
+    </header>
+    <h2 class="quiz-question"></h2>
+    <ol class="quiz-options" role="list"></ol>
+    <p class="quiz-reference"></p>
+  </article>`;
+  page.querySelector('.quiz-kicker').textContent = frame.label;
+  page.querySelector('.quiz-question').textContent = frame.question;
+  const options = page.querySelector('.quiz-options');
+  for (const [index, option] of frame.options.entries()) {
+    const letter = quizLetters[index];
+    const item = document.createElement('li');
+    item.dataset.choice = letter;
+    item.innerHTML = '<span class="quiz-letter">' + letter + '</span><span class="quiz-option-text"></span>';
+    item.querySelector('.quiz-option-text').textContent = option;
+    if (letter === frame.answer) {
+      item.classList.add('quiz-correct');
+      const check = document.createElement('span');
+      check.className = 'quiz-check';
+      check.textContent = '✓';
+      check.setAttribute('aria-label', 'Benar');
+      item.append(check);
+    }
+    options.append(item);
+  }
+  if (frame.answer) page.querySelector('.quiz-reference').textContent = frame.reference;
+  else startQuizClock(frame.deadline);
+  if (audience) return;
+
+  const actions = document.createElement('div');
+  actions.className = 'quiz-actions';
+  actions.innerHTML = `${frame.answer ? '' : '<button id="quizStartTime" class="primary" type="button"></button>'}
+    ${quizFrame < mainQuestionCount * 2 ? '<button type="button" id="goToTie">Babak penentu</button>' : ''}
+    <button type="button" id="endQuiz">Akhiri kuis</button>`;
+  page.append(actions);
+  if (!frame.answer) {
+    const button = el('quizStartTime');
+    button.textContent = quizDeadline === null ? 'Mulai 20 detik' : 'Ulangi 20 detik';
+    button.onclick = () => {
+      quizDeadline = Date.now() + quizSeconds * 1000;
+      clearInterval(quizClock);
+      startQuizClock(quizDeadline);
+      button.textContent = 'Ulangi 20 detik';
+      publishPresenter();
+    };
+  }
+  if (el('goToTie')) el('goToTie').onclick = () => showQuizFrame(mainQuestionCount * 2);
+  el('endQuiz').onclick = () => go(quizSlide + 1);
+}
+
 function presenterCue() {
+  if (slide === quizSlide && quizBank.length) {
+    if (quizFrame < 0) return 'Soal 1';
+    const index = Math.floor(quizFrame / 2);
+    if (quizFrame % 2 === 0) return 'Buka jawaban · ' + quizBank[index].answer;
+    if (index + 1 < quizBank.length) return quizQuestionLabel(index + 1);
+  }
   const currentAward = announcedAwards[slide - events.length];
   if (currentAward && !awardRevealed) return 'Buka nama · ' + currentAward.name;
   const category = performanceCategories[slide];
@@ -561,6 +747,7 @@ function presenterCue() {
 
 function audienceSnapshot() {
   const state = {slide, performance: performanceSnapshot()};
+  if (slide === quizSlide) state.quiz = quizSnapshot();
   const award = announcedAwards[slide - events.length];
   if (award) {
     const {title, category, name, className, score} = award;
@@ -582,8 +769,12 @@ function publishPresenter(force = false) {
   const signature = JSON.stringify(state);
   if (!force && signature === lastAudienceState) return;
   lastAudienceState = signature;
-  audienceWindow.postMessage({type: 'pastoral-display-state', state}, location.origin);
+  audienceWindow.postMessage({type: 'pastoral-display-state', state}, displayOrigin);
 }
+
+const localDisplay = location.protocol === 'file:';
+const displayOrigin = localDisplay ? '*' : location.origin;
+const validDisplayOrigin = origin => localDisplay ? origin === 'null' : origin === displayOrigin;
 
 function setAudienceStatus(message, active = false) {
   el('audienceStatus').textContent = message;
@@ -619,7 +810,7 @@ function openAudience() {
 function initPresenterDisplay() {
   el('openAudience').onclick = openAudience;
   window.addEventListener('message', event => {
-    if (!audienceWindow || event.source !== audienceWindow || event.origin !== location.origin ||
+    if (!audienceWindow || event.source !== audienceWindow || !validDisplayOrigin(event.origin) ||
         event.data?.type !== 'pastoral-display-ready') return;
     audienceReady = true;
     setAudienceStatus('Terhubung. Pindahkan jendela audiens ke layar kedua.', true);
@@ -627,7 +818,7 @@ function initPresenterDisplay() {
   });
   window.addEventListener('pagehide', () => {
     if (audienceWindow && !audienceWindow.closed) {
-      audienceWindow.postMessage({type: 'pastoral-display-state', state: null}, location.origin);
+      audienceWindow.postMessage({type: 'pastoral-display-state', state: null}, displayOrigin);
     }
   });
 }
@@ -636,7 +827,10 @@ function audienceView() {
   document.body.classList.add('presenting', 'audience-window');
   document.querySelector('.masthead').hidden = true;
   const presenter = window.opener;
+  let previousQuiz = null;
   const waiting = () => {
+    previousQuiz = null;
+    clearInterval(quizClock);
     delete page.dataset.slide;
     page.className = 'audience-waiting';
     page.innerHTML = '<p>Menunggu layar dari Presenter.</p>';
@@ -658,18 +852,31 @@ function audienceView() {
     document.body.append(fullScreen);
   }
   window.addEventListener('message', event => {
-    if (event.source !== presenter || event.origin !== location.origin || event.data?.type !== 'pastoral-display-state') return;
+    if (event.source !== presenter || !validDisplayOrigin(event.origin) || event.data?.type !== 'pastoral-display-state') return;
     const state = event.data.state;
-    if (state && Number.isInteger(state.slide) && state.slide >= -2 &&
-        (state.slide <= awardIntroSlide || typeof state.award?.title === 'string')) render(state);
-    else waiting();
+    if (!state || !Number.isInteger(state.slide) || state.slide < -2 ||
+        (state.slide > awardIntroSlide && typeof state.award?.title !== 'string')) {
+      waiting();
+      return;
+    }
+    const frame = state.quiz;
+    if (frame && previousQuiz && frame.label === previousQuiz.label && frame.question === previousQuiz.question &&
+        frame.answer === previousQuiz.answer) {
+      if (!frame.answer && frame.deadline !== previousQuiz.deadline) {
+        clearInterval(quizClock);
+        startQuizClock(frame.deadline);
+      }
+    } else {
+      render(state);
+    }
+    previousQuiz = frame ?? null;
   });
   const closed = setInterval(() => {
     if (!presenter.closed) return;
     waiting();
     clearInterval(closed);
   }, 750);
-  presenter.postMessage({type: 'pastoral-display-ready'}, location.origin);
+  presenter.postMessage({type: 'pastoral-display-ready'}, displayOrigin);
 }
 
 function renderAudienceDraw(title, {category, labels, result, spinIndex}) {
@@ -849,7 +1056,7 @@ function presenterLoginView(message = '') {
         <button id="presenterSubmit" type="submit" class="primary">Masuk</button>
       </form>
       <p id="syncStatus" role="status"></p>
-      <div class="judge-actions"><a href="./">Menu utama</a></div>
+      <div class="judge-actions"><a href="?">Menu utama</a></div>
     </div>
     <figure class="judge-art"><img src="perlengkapan-panggung.webp" alt=""></figure>
   </div>`;
@@ -924,7 +1131,7 @@ async function loadPresenterRoster(code, seedTeams = false) {
 }
 
 async function refreshPresenterRoster(manual = false) {
-  const performanceSlide = Object.hasOwn(performanceCategories, slide) || slide === 7;
+  const performanceSlide = Object.hasOwn(performanceCategories, slide);
   if (!presenterCode || (slide !== 2 && !performanceSlide) || busy || drawAction || rosterReading) return;
   const code = presenterCode;
   const revision = rosterRevision;
@@ -948,7 +1155,7 @@ async function refreshPresenterRoster(manual = false) {
     if (slide === 2 && el('names') && changed) {
       if (!drawDrafts.has(cat)) el('names').value = drawEditorNames();
       updateDrawWheel();
-    } else if (changed && (Object.hasOwn(performanceCategories, slide) || slide === 7)) {
+    } else if (changed && Object.hasOwn(performanceCategories, slide)) {
       const order = data[performanceCategories[slide]]?.draw;
       if (order) {
         const index = order.indexOf(current);
@@ -1128,9 +1335,13 @@ async function start() {
 
 function animateDraw(labels, index) {
   const canvas = el('wheel');
-  const started = performance.now();
-  const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 80 : 2800;
   const target = 2 * Math.PI * (6 - (index + .5) / labels.length);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    paintDrawWheel(canvas, labels, target);
+    return Promise.resolve();
+  }
+  const started = performance.now();
+  const duration = 2400;
   return new Promise(resolve => {
     function frame(now) {
       if (!canvas?.isConnected) { resolve(); return; }
@@ -1637,7 +1848,7 @@ function judgeView() {
         <button id="judgeSubmit" type="submit" class="primary">Masuk</button>
       </form>
       <p id="syncStatus" role="status"></p>
-      <div class="judge-actions"><button id="demoForm">Coba form</button><button id="judgeLogout" hidden>Keluar</button><a href="./">Menu utama</a></div>
+      <div class="judge-actions"><button id="demoForm">Coba form</button><button id="judgeLogout" hidden>Keluar</button><a href="?">Menu utama</a></div>
     </div>
     <figure class="judge-art"><img src="perlengkapan-panggung.webp" alt=""></figure>
   </div>
@@ -1776,22 +1987,16 @@ function rulesView() {
     </details>
     <details>
       <summary>Ranking 1 Alkitab</summary>
-      <p>Lomba individu dengan eliminasi langsung. Bank berisi 35 soal A/B/C, termasuk lima soal cadangan, tentang tokoh PL/PB dan bacaan bertema iman, belajar, perubahan hidup, dan menjadi berkat.</p>
-      <ul>
-        <li>Soal 1–18 · Dasar atau mudah · 20 detik per soal</li>
-        <li>Soal 19–27 · Mudah · 30 detik per soal</li>
-        <li>Soal 28–30 · Sedang · 30 detik per soal</li>
-        <li>Soal cadangan 31–35 · 30 detik per soal</li>
-      </ul>
-      <p>Waktu mulai setelah soal dan semua opsi dibacakan. Tulis satu huruf atau isi jawaban, lalu angkat serentak saat aba-aba. Jawaban salah, kosong, terlambat, ganda, atau bertentangan menyebabkan gugur. Gawai, buku, catatan, dan bantuan penonton dilarang.</p>
-      <p>Peserta yang gugur lebih akhir mendapat peringkat lebih tinggi. Eliminasi berhenti saat tersisa satu peserta sebagai juara. Soal penentu hadiah hanya untuk peserta yang gugur pada soal yang sama. Jika hasil tetap seri, pemenang berbagi peringkat.</p>
+      <p>Lomba individu dengan eliminasi langsung. Tersedia 40 soal utama dengan pilihan A–D dan 3 soal penentu tingkat sedang hingga sulit. Setiap soal memiliki waktu 20 detik setelah pertanyaan dan semua opsi dibacakan.</p>
+      <p>Kartu pertama bersisi A dan B, kartu kedua bersisi C dan D. Pada babak utama, angkat satu jawaban secara serentak saat aba-aba. Jawaban salah, kosong, terlambat, atau ganda menyebabkan gugur. Gawai, buku, catatan, dan bantuan penonton dilarang.</p>
+      <p>Peserta yang gugur lebih akhir mendapat peringkat lebih tinggi. Jika seri menentukan podium, gunakan tiga soal di akhir. Untuk setiap soal penentu, peserta tercepat mengangkat kartu yang benar mendapat satu poin. Pemenang ditentukan dengan best of 3. Jika hasil tetap seri, peserta berbagi peringkat.</p>
     </details>
     <details>
       <summary>Juara Umum</summary>
       <p>Peringkat 1, 2, 3, dan 4 ke bawah mendapat 100, 75, 50, dan 25 poin. Tiap kelas mengambil satu poin tertinggi per cabang. Juara Umum dihitung dari hasil yang sudah masuk dan diperbarui setiap kali hasil diambil ulang dari Google Sheets.</p>
       <p>Peserta yang seri mendapat peringkat dan poin yang sama. Jika poin tertinggi antarkelas seri, kelas tersebut berbagi gelar Juara Umum.</p>
     </details>
-    <a class="program-rules" href="./">Menu utama</a>`;
+    <a class="program-rules" href="?">Menu utama</a>`;
 }
 function homeView() {
   const masthead = document.querySelector('.masthead');
@@ -1826,6 +2031,7 @@ if (judgingMode) {
 } else if (mode === 'layar') {
   audienceView();
 } else if (presenterMode) {
+  if (el('ranking-one-bank')) quizBank = readQuizBank(document);
   presenterLoginView();
   initPresenterDisplay();
   const nav = document.querySelector('footer .row');
