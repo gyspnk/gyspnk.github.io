@@ -62,6 +62,7 @@ let performanceIndex = 0;
 let announcedAwards = [];
 let awardRevealed = false;
 let presenterCode = '', rosterReading = false, rosterRevision = 0;
+let linkedPresenterRoster = false, presenterTeams = {}, judgeTeams = {};
 let drawAction = '', drawStatus = '', retryDrawAction = null;
 const drawDrafts = new Map();
 const rosterUpdateKey = 'pastoral-cup-roster-update';
@@ -908,6 +909,7 @@ function renderDraw(title) {
           <button id="recoverDraft" type="button" hidden>Pulihkan draf lama</button>
         </form>
       </details>
+      <details id="linkedNames" hidden><summary id="linkedNamesTitle">Daftar peserta</summary><div id="linkedNamesBody"></div></details>
       <p id="drawStatus" role="status"></p>
       <button id="refreshDraw" type="button">Muat ulang dari Sheets</button>
       <button id="retryDraw" type="button" hidden>Coba sinkronkan lagi</button>
@@ -992,12 +994,13 @@ function displayDrawName(entry, categoryIndex = cat) {
 }
 
 function drawEditorNames() {
-  return data[cat].names.map(name => displayDrawName(name)).join('\n');
+  return data[cat].names.join('\n');
 }
 
 function drawParticipantKey([category, name, className]) {
-  return JSON.stringify([category, isTeamCategory(category)
-    ? String(className).trim()[0] : String(name).trim().normalize('NFC').toLowerCase()]);
+  const grade = String(className ?? '').trim()[0] || '';
+  return JSON.stringify(isTeamCategory(category)
+    ? [category, grade] : [category, String(name).trim().normalize('NFC').toLowerCase(), grade]);
 }
 
 function drawEntries(index, names) {
@@ -1009,7 +1012,7 @@ function drawEntries(index, names) {
     const id = drawParticipantKey([cats[index], ...participant]);
     if (distinct.has(id)) throw new Error('Nama ganda pada baris ' + (row + 1) + '.');
     distinct.add(id);
-    return [cats[index], participant[0], '', ''];
+    return [cats[index], participant[0], participant[1], ''];
   });
 }
 
@@ -1022,10 +1025,54 @@ function presenterRoster(rows) {
   });
 }
 
+function applyLinkedPresenterRoster(roster) {
+  linkedPresenterRoster = roster.linkedRoster === true;
+  presenterTeams = roster.teamMembers || {};
+}
+
+function appendMemberList(container, names) {
+  const list = document.createElement('ul');
+  for (const name of names) {
+    const item = document.createElement('li');
+    item.textContent = name;
+    list.append(item);
+  }
+  container.append(list);
+}
+
+function renderLinkedNames() {
+  const details = el('linkedNames');
+  if (!details) return;
+  details.hidden = !linkedPresenterRoster;
+  if (!linkedPresenterRoster) return;
+  const category = cats[cat];
+  const participants = data[cat].names;
+  const body = el('linkedNamesBody');
+  body.replaceChildren();
+  if (isTeamCategory(category)) {
+    el('linkedNamesTitle').textContent = 'Anggota tim (' + participants.length + ' kelas)';
+    for (const entry of participants) {
+      const [name, grade] = parseDrawName(entry);
+      const members = presenterTeams[drawParticipantKey([category, name, grade])] || [];
+      const caption = document.createElement('strong');
+      caption.textContent = 'Kelas ' + grade[0] + ' (' + members.length + ')';
+      body.append(caption);
+      appendMemberList(body, members);
+    }
+  } else {
+    el('linkedNamesTitle').textContent = 'Daftar peserta (' + participants.length + ')';
+    appendMemberList(body, participants.map(entry => displayDrawName(entry)));
+  }
+}
+
 function showDrawStatus() {
   if (!el('drawStatus')) return;
   const locked = busy || Boolean(drawAction);
   el('drawStatus').textContent = drawStatus;
+  el('setup').hidden = linkedPresenterRoster || isTeamCategory(cats[cat]);
+  el('drawRule').textContent = linkedPresenterRoster
+    ? (isTeamCategory(cats[cat]) ? 'Satu tim per kelas. Anggota mengikuti daftar pendaftaran.' : 'Daftar peserta tersinkron dari Google Sheets.')
+    : (isTeamCategory(cats[cat]) ? 'Satu tim per kelas. Kelas 5–9 diundi otomatis.' : 'Simpan daftar peserta di Google Sheets.');
   el('apply').disabled = locked;
   el('apply').textContent = drawAction === 'save' ? 'Menyimpan…' : 'Simpan daftar';
   for (const id of ['category', 'names', 'recoverDraft', 'refreshDraw', 'retryDraw']) el(id).disabled = locked;
@@ -1069,6 +1116,8 @@ function expirePresenterSession() {
   publishPresenter();
   busy = false;
   data = presenterRoster([]);
+  linkedPresenterRoster = false;
+  presenterTeams = {};
   drawDrafts.clear();
   drawStatus = '';
   retryDrawAction = null;
@@ -1086,6 +1135,7 @@ async function connectPresenter(event) {
   status.textContent = 'Memuat daftar dari Google Sheets…';
   try {
     const roster = await loadPresenterRoster(code, true);
+    applyLinkedPresenterRoster(roster);
     data = presenterRoster(roster.draw);
     if (roster.drawWarning) drawStatus = drawError(roster.drawWarning);
     presenterCode = code;
@@ -1105,6 +1155,7 @@ async function connectPresenter(event) {
 function drawError(error) {
   return ({
     invalid_code: 'Kode akses tidak cocok.',
+    registration_unavailable: 'Daftar pendaftaran tertaut belum bisa dibaca. Coba muat ulang dari Sheets.',
     draw_conflict: 'Nama atau nomor undian bentrok. Periksa tab Undian di Google Sheets.',
     draw_capacity: 'Kapasitas rekap sudah penuh.',
     participant_changed: 'Data peserta berubah di Sheets. Ambil ulang data sebelum menyimpan lagi.',
@@ -1146,7 +1197,10 @@ async function refreshPresenterRoster(manual = false) {
     const roster = await loadPresenterRoster(code, seedTeams);
     if (code !== presenterCode || revision !== rosterRevision || drawAction || busy) return;
     const updated = presenterRoster(roster.draw);
-    const changed = JSON.stringify(data) !== JSON.stringify(updated);
+    const changed = JSON.stringify(data) !== JSON.stringify(updated)
+      || linkedPresenterRoster !== (roster.linkedRoster === true)
+      || JSON.stringify(presenterTeams) !== JSON.stringify(roster.teamMembers || {});
+    applyLinkedPresenterRoster(roster);
     const current = data[performanceCategories[slide]]?.draw[performanceIndex];
     data = updated;
     if (roster.drawWarning || manual) {
@@ -1178,6 +1232,7 @@ async function writeDraw(entries) {
   try { localStorage.setItem(rosterUpdateKey, String(Date.now())); } catch {}
   const roster = await loadPresenterRoster(code);
   if (code !== presenterCode) return false;
+  applyLinkedPresenterRoster(roster);
   data = presenterRoster(roster.draw);
   const scores = new Set(roster.values.map(drawParticipantKey));
   const saved = new Map(roster.draw.map(entry => [drawParticipantKey(entry), entry[3]]));
@@ -1270,6 +1325,7 @@ function paintDrawWheel(canvas, labels, rotation) {
   ctx.fillText('PC', 360, 368);
 }
 function updateDrawWheel() {
+  renderLinkedNames();
   if (cat === 3) {
     showDrawStatus();
     publishPresenter();
@@ -1303,6 +1359,7 @@ async function start() {
   showDrawStatus();
   try {
     const roster = await loadPresenterRoster(presenterCode);
+    applyLinkedPresenterRoster(roster);
     data = presenterRoster(roster.draw);
     if (!drawDrafts.has(cat)) el('names').value = drawEditorNames();
     if (roster.drawWarning) throw new Error(drawError(roster.drawWarning));
@@ -1463,6 +1520,7 @@ async function pull() {
     sampleMode = false;
     sheetAuthorized = true;
     updateFormAccess();
+    judgeTeams = result.teamMembers || {};
     rows = scoringRows(result.values || []);
     if (!judgeCategoryPicked && rows.length) {
       const category = el('judgeCategory');
@@ -1792,6 +1850,12 @@ function showScore(force = false) {
   const row = rows.find(item => String(item.index) === el('judgeParticipant').value);
   const category = Number(el('judgeCategory').value), judge = Number(el('judgeRole').value);
   const fields = el('scoreFields');
+  const teamDetails = el('judgeTeamMembers');
+  const teamNames = row && isTeamCategory(row.cells[0]) ? judgeTeams[drawParticipantKey(row.cells)] || [] : [];
+  teamDetails.hidden = !teamNames.length;
+  el('judgeTeamTitle').textContent = 'Anggota tim (' + teamNames.length + ')';
+  el('judgeTeamList').replaceChildren();
+  if (teamNames.length) appendMemberList(el('judgeTeamList'), teamNames);
   el('scoreSaveControls').hidden = !row;
   if (!row) {
     selectedRow = '';
@@ -1871,6 +1935,7 @@ function judgeView() {
       </fieldset>
     </form>
     <div class="judge-grid" id="bibleElimination"></div>
+    <details id="judgeTeamMembers" hidden><summary id="judgeTeamTitle">Anggota tim</summary><div id="judgeTeamList"></div></details>
     <div id="scoreFields" class="judge-grid"></div>
     <p id="scoreTotal"></p><p id="finalScore"></p>
     <div id="scoreSaveControls" hidden>
