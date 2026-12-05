@@ -402,3 +402,34 @@ input:invalid:not(:placeholder-shown):focus { border-color: var(--accent); }
   body.presenting .hero-copy h1 { font-size: clamp(3.5rem, 7vw, 6.6rem); }
   .program, .session, .awards, .draw { padding-top: 24px; }
 }
+
+/* Judge setup and scoring */
+.judging .judge-screen { max-width: 880px; margin-inline: auto; }
+.judge-screen .judge-overview { display: block; }
+.judge-screen .judge-title { font-size: clamp(2.5rem, 6.5vw, 4.9rem); }
+.judge-screen #judgeLogin { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; max-width: 520px; margin-top: 27px; }
+.judge-picker { display: grid; gap: 7px; }
+.judge-picker select, .judge-picker input, .judge-selector-strip select { min-height: 46px; width: 100%; }
+.judge-screen #judgeLogin .judge-actions { margin-top: 14px; }
+.judge-screen #judgeActiveLabel { font-weight: 720; margin-right: auto; }
+.judge-screen #judgeSessionBar { margin-top: 18px; }
+.judge-screen #judgeFields { background: rgba(255,255,255,.55); border: 1px solid var(--rule); border-radius: 12px; padding: clamp(16px, 4vw, 32px); }
+.judge-selector-strip { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.judge-selector-strip #judgeSelectors { display: block; flex: 1 1 300px; }
+.judge-selector-strip #judgeSelectors:empty { display: none; }
+.judge-screen #judgeTeamMembers { margin-top: 13px; }
+.judge-screen #scoreFields label { padding: 12px; border-radius: 8px; border: 1px solid var(--rule); background: var(--white); }
+.judge-screen #scoreFields input { width: 100%; min-height: 44px; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.judge-screen #scoreSaveControls { margin-top: 14px; }
+.judge-screen #saveScores { margin-top: 0; }
+.judge-screen #scoreSaveStatus[data-state="saved"] { color: #27594a; font-weight: 650; }
+.judge-screen #scoreSaveStatus[data-state="error"] { color: #9a3424; font-weight: 650; }
+#judgeSaveProgress { display: block; width: 100%; height: 9px; margin-top: 18px; accent-color: #2f6951; }
+.draw-history { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.draw-history #resetDraw:not(:disabled) { color: #853b26; }
+@media (max-width: 600px) {
+  .judge-screen #judgeSessionBar { flex-wrap: wrap; }
+  .judge-screen #scoreFields:not(:empty) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .judge-screen #scoreFields label { padding: 8px; }
+  .judge-screen #scoreSaveControls .judge-actions > button { flex: 1 1 auto; }
+}
