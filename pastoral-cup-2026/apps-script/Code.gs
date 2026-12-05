@@ -4,6 +4,7 @@ const FIRST_ROW = 2;
 const LAST_ROW = 1000;
 const MAX_CHANGES = 100;
 const DRAW_HISTORY_LIMIT = 20;
+const JUDGE_SESSION_DURATION_MS = 12 * 60 * 60 * 1000;
 
 function doPost(event) {
   try {
@@ -15,13 +16,22 @@ function doPost(event) {
     } catch {
       return reply({error: 'bad_request'});
     }
-    if (!request || !['load', 'save', 'presenter_login', 'sync_draw', 'draw_history'].includes(request.action)) return reply({error: 'bad_request'});
+    if (!request || !['load', 'save', 'judge_login', 'presenter_login', 'sync_draw', 'draw_history'].includes(request.action)) return reply({error: 'bad_request'});
 
     const properties = PropertiesService.getScriptProperties();
     const sheetId = properties.getProperty('SPREADSHEET_ID');
     const expected = properties.getProperty('JUDGE_ACCESS_CODE');
     if (!sheetId || !expected || !/^[a-f0-9]{24}$/i.test(expected)) return reply({error: 'not_configured'});
-    if (!sameCode(request.code, expected)) return reply({error: 'invalid_code'});
+    const sharedCodeAccepted = sameCode(request.code, expected);
+    if (request.action === 'judge_login' && sharedCodeAccepted) {
+      return reply({ok: true, session: createJudgeSession(expected)});
+    }
+    if (!sharedCodeAccepted) {
+      if (!['judge_login', 'load', 'save'].includes(request.action) || !validJudgeSession(request.session, expected)) {
+        return reply({error: request.session ? 'session_expired' : 'invalid_code'});
+      }
+    }
+    if (request.action === 'judge_login') return reply({ok: true});
     if (request.action === 'presenter_login') return reply({ok: true});
 
     const spreadsheet = SpreadsheetApp.openById(sheetId);
@@ -308,6 +318,23 @@ function syncDraw(draw, scoring, incoming, seedTeams = false, active) {
   } finally {
     lock.releaseLock();
   }
+}
+
+function judgeSessionSignature(payload, secret) {
+  const bytes = Utilities.computeHmacSha256Signature('pastoral-judge:' + payload, secret);
+  return Utilities.base64EncodeWebSafe(bytes).replace(/=+$/, '');
+}
+
+function createJudgeSession(secret) {
+  const payload = (Date.now() + JUDGE_SESSION_DURATION_MS) + '.' + Utilities.getUuid();
+  return payload + '.' + judgeSessionSignature(payload, secret);
+}
+
+function validJudgeSession(token, secret) {
+  if (typeof token !== 'string') return false;
+  const parts = /^(\d{13})\.([a-f0-9-]{36})\.([A-Za-z0-9_-]{43})$/.exec(token);
+  return Boolean(parts && Number(parts[1]) > Date.now() &&
+    sameCode(parts[3], judgeSessionSignature(parts[1] + '.' + parts[2], secret)));
 }
 
 function sameCode(input, expected) {
