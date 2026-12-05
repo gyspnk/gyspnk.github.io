@@ -9,7 +9,7 @@
   <meta property="og:description" content="Grow in Christ, Be a Blessing! · Selasa, 8 Desember 2026">
   <meta property="og:image" content="https://gyspnk.github.io/pastoral-cup-2026/latihan-panggung.webp">
   <title>Pastoral Cup 2026 · Kelas 5–9</title>
-  <link rel="stylesheet" href="school-program.css?v=17">
+  <link rel="stylesheet" href="school-program.css?v=18">
 </head>
 <body>
 <main>
@@ -56,7 +56,8 @@ const performanceCategories = {3: 0, 4: 1, 6: 2};
 const awardIntroSlide = events.length - 1;
 const quizSlide = 7, mainQuestionCount = 40, tieQuestionCount = 3, quizSeconds = 20;
 const quizLetters = ['A', 'B', 'C', 'D'];
-let quizBank = [], quizFrame = -1, quizDeadline = null, quizClock, quizImportStatus = '';
+const quizPhases = ['question', 'timed', 'blank', 'answer'];
+let quizBank = [], quizFrame = -1, quizDeadline = null, quizClock, quizImportStatus = '', quizLoading = false;
 let data=presenterRoster([]),slide=-2,cat=0,busy=false;
 let performanceIndex = 0;
 let announcedAwards = [];
@@ -84,8 +85,10 @@ function go(i, fromEnd = false) {
 function step(direction) {
   if (!presenterCode || busy || (direction < 0 && prev.disabled) || (direction > 0 && next.disabled)) return;
   if (slide === quizSlide && quizBank.length) {
-    const target = quizFrame + direction;
-    if (target >= -1 && target < quizBank.length * 2) {
+    const phase = quizPhase();
+    if (phase === 'timed') return;
+    const target = quizFrame + (direction < 0 && phase === 'blank' ? -2 : direction);
+    if (target >= -1 && target < quizBank.length * quizPhases.length) {
       showQuizFrame(target);
       return;
     }
@@ -479,10 +482,13 @@ function render(audience) {
   const awards = announcedAwards;
   const currentSlide = audience?.slide ?? slide;
   if (!audience) {
-    prev.disabled = slide === -2 || busy;
-    next.disabled = (slide === awardIntroSlide + awards.length && (!awards.length || awardRevealed)) || busy;
-    schedule.disabled = busy;
-    const quizPages = quizBank.length * 2;
+    const phase = slide === quizSlide ? quizPhase() : undefined;
+    const quizRunning = phase === 'timed';
+    prev.disabled = slide === -2 || busy || quizRunning;
+    next.disabled = (slide === awardIntroSlide + awards.length && (!awards.length || awardRevealed)) || busy || quizRunning;
+    next.setAttribute('aria-label', phase === 'question' ? 'Mulai timer 20 detik' : phase === 'blank' ? 'Reveal jawaban' : 'Berikutnya');
+    schedule.disabled = busy || quizRunning;
+    const quizPages = quizBank.length * quizPhases.length;
     const position = slide + 3 + (slide > quizSlide ? quizPages : slide === quizSlide ? quizFrame + 1 : 0);
     el('slidePosition').textContent = position + ' / ' + (events.length + awards.length + quizPages + 2);
   }
@@ -492,6 +498,7 @@ function render(audience) {
 
 function renderSlide(slide, audience) {
   clearInterval(quizClock);
+  document.body.classList.remove('quiz-blackout');
   page.className = slide === -2 ? 'cover' : slide === -1 ? 'program' : slide === 2 ? 'draw' : slide >= awardIntroSlide ? 'awards' : 'session';
   page.dataset.slide = slide;
   if (slide === -2) {
@@ -584,7 +591,10 @@ function quizQuestionLabel(index) {
 function readQuizBank(documentSource) {
   const source = documentSource.getElementById('ranking-one-bank');
   if (!source || source.type !== 'application/json') throw new Error('Pilih paket HTML Ranking 1 untuk panitia.');
-  const bank = JSON.parse(source.textContent);
+  return validateQuizBank(JSON.parse(source.textContent));
+}
+
+function validateQuizBank(bank) {
   const validText = value => typeof value === 'string' && Boolean(value.trim());
   if (!Array.isArray(bank) || bank.length !== mainQuestionCount + tieQuestionCount ||
       bank.some((item, index) => !item || item.number !== index + 1 || !validText(item.question) ||
@@ -594,6 +604,24 @@ function readQuizBank(documentSource) {
     throw new Error('Paket harus memuat 40 soal utama dan 3 soal penentu dengan opsi A–D dan kunci.');
   }
   return bank;
+}
+
+async function loadPresenterQuiz(code = presenterCode) {
+  if (!code || quizLoading || quizBank.length) return;
+  quizLoading = true;
+  quizImportStatus = 'Memuat soal…';
+  if (slide === quizSlide && quizFrame === -1) render();
+  try {
+    const result = await presenterRequest('presenter_quiz', {}, code);
+    if (code !== presenterCode || quizBank.length) return;
+    quizBank = validateQuizBank(result.quiz);
+    quizImportStatus = '';
+  } catch {
+    if (code === presenterCode && !quizBank.length) quizImportStatus = 'Bank soal belum bisa dimuat.';
+  } finally {
+    quizLoading = false;
+    if (code === presenterCode && slide === quizSlide && quizFrame === -1) render();
+  }
 }
 
 async function importQuizBank(file) {
@@ -610,20 +638,30 @@ async function importQuizBank(file) {
 }
 
 function showQuizFrame(frame) {
+  const fromQuizAction = document.activeElement?.closest('.quiz-actions');
   quizFrame = frame;
-  quizDeadline = null;
+  quizDeadline = quizPhase() === 'timed' ? Date.now() + quizSeconds * 1000 : null;
   render();
+  if (quizPhase() === 'blank') el('quizReveal')?.focus({preventScroll: true});
+  else if (quizPhase() === 'question' && fromQuizAction) el('quizStartTime')?.focus({preventScroll: true});
+}
+
+function quizPhase(frame = quizFrame) {
+  return quizPhases[frame % quizPhases.length];
 }
 
 function quizSnapshot() {
   if (quizFrame < 0) return null;
-  const index = Math.floor(quizFrame / 2);
+  const phase = quizPhase();
+  const index = Math.floor(quizFrame / quizPhases.length);
+  const label = quizQuestionLabel(index);
+  if (phase === 'blank') return {phase, label};
   const {question, options, answer, reference} = quizBank[index];
-  const frame = {label: quizQuestionLabel(index), question, options, deadline: quizDeadline};
-  return quizFrame % 2 ? {...frame, answer, reference} : frame;
+  const frame = {phase, label, question, options, deadline: quizDeadline};
+  return phase === 'answer' ? {...frame, answer, reference} : frame;
 }
 
-function startQuizClock(deadline) {
+function startQuizClock(deadline, onExpired) {
   const timer = el('quizTimer');
   if (!timer) return;
   const readout = el('quizSeconds');
@@ -632,8 +670,10 @@ function startQuizClock(deadline) {
     const seconds = String(Math.ceil(remaining));
     if (seconds !== readout.textContent) readout.textContent = seconds;
     timer.style.setProperty('--time-left', remaining / quizSeconds);
-    timer.classList.toggle('time-up', remaining === 0);
-    if (remaining === 0) clearInterval(quizClock);
+    if (remaining === 0) {
+      clearInterval(quizClock);
+      onExpired();
+    }
     return remaining;
   };
   if (tick() && deadline !== null) quizClock = setInterval(tick, 100);
@@ -641,6 +681,16 @@ function startQuizClock(deadline) {
 
 function renderQuiz(frame, audience) {
   page.className = 'quiz';
+  if (frame?.phase === 'blank') {
+    document.body.classList.add('quiz-blackout');
+    page.classList.add('quiz-blank');
+    page.innerHTML = '<div class="quiz-blank-stage" aria-hidden="true"></div>';
+    if (!audience) {
+      page.insertAdjacentHTML('beforeend', '<div class="quiz-actions"><button class="primary" id="quizReveal" type="button">Reveal jawaban</button></div>');
+      el('quizReveal').onclick = () => step(1);
+    }
+    return;
+  }
   if (!frame) {
     page.innerHTML = `<article class="quiz-board quiz-intro">
       <div>
@@ -659,14 +709,15 @@ function renderQuiz(frame, audience) {
     operator.innerHTML = `<p>40 soal utama · 3 soal penentu. Saat seri, kartu benar yang terangkat paling cepat mendapat satu poin. Best of 3.</p>
       ${quizBank.length
         ? '<button id="startQuiz" class="primary" type="button">Mulai soal 1</button><button id="goToTie" type="button">Babak penentu</button>'
-        : '<label for="quizBankFile">Muat paket HTML panitia</label><input id="quizBankFile" type="file" accept=".html,text/html">'}
+        : quizLoading ? '' : '<button id="retryQuiz" type="button">Muat lagi</button><label for="quizBankFile">Buka paket cadangan</label><input id="quizBankFile" type="file" accept=".html,text/html">'}
       <span id="quizImportStatus" role="status"></span>`;
     page.append(operator);
     el('quizImportStatus').textContent = quizImportStatus;
     if (quizBank.length) {
       el('startQuiz').onclick = () => showQuizFrame(0);
-      el('goToTie').onclick = () => showQuizFrame(mainQuestionCount * 2);
-    } else {
+      el('goToTie').onclick = () => showQuizFrame(mainQuestionCount * quizPhases.length);
+    } else if (!quizLoading) {
+      el('retryQuiz').onclick = () => loadPresenterQuiz();
       el('quizBankFile').onchange = event => importQuizBank(event.target.files[0]);
     }
     return;
@@ -703,35 +754,33 @@ function renderQuiz(frame, audience) {
     options.append(item);
   }
   if (frame.answer) page.querySelector('.quiz-reference').textContent = frame.reference;
-  else startQuizClock(frame.deadline);
-  if (audience) return;
-
-  const actions = document.createElement('div');
-  actions.className = 'quiz-actions';
-  actions.innerHTML = `${frame.answer ? '' : '<button id="quizStartTime" class="primary" type="button"></button>'}
-    ${quizFrame < mainQuestionCount * 2 ? '<button type="button" id="goToTie">Babak penentu</button>' : ''}
-    <button type="button" id="endQuiz">Akhiri kuis</button>`;
-  page.append(actions);
-  if (!frame.answer) {
-    const button = el('quizStartTime');
-    button.textContent = quizDeadline === null ? 'Mulai 20 detik' : 'Ulangi 20 detik';
-    button.onclick = () => {
-      quizDeadline = Date.now() + quizSeconds * 1000;
-      clearInterval(quizClock);
-      startQuizClock(quizDeadline);
-      button.textContent = 'Ulangi 20 detik';
-      publishPresenter();
-    };
+  if (!audience && frame.phase !== 'timed') {
+    const actions = document.createElement('div');
+    actions.className = 'quiz-actions';
+    actions.innerHTML = `${frame.phase === 'question' ? '<button id="quizStartTime" class="primary" type="button">Mulai 20 detik</button>' : ''}
+      ${quizFrame < mainQuestionCount * quizPhases.length ? '<button type="button" id="goToTie">Babak penentu</button>' : ''}
+      <button type="button" id="endQuiz">Akhiri kuis</button>`;
+    page.append(actions);
+    if (el('quizStartTime')) el('quizStartTime').onclick = () => step(1);
+    if (el('goToTie')) el('goToTie').onclick = () => showQuizFrame(mainQuestionCount * quizPhases.length);
+    el('endQuiz').onclick = () => go(quizSlide + 1);
   }
-  if (el('goToTie')) el('goToTie').onclick = () => showQuizFrame(mainQuestionCount * 2);
-  el('endQuiz').onclick = () => go(quizSlide + 1);
+  if (frame.phase === 'timed') {
+    const runningFrame = quizFrame;
+    startQuizClock(frame.deadline, () => {
+      if (audience) renderQuiz({phase: 'blank', label: frame.label}, true);
+      else if (slide === quizSlide && quizFrame === runningFrame) showQuizFrame(runningFrame + 1);
+    });
+  }
 }
 
 function presenterCue() {
   if (slide === quizSlide && quizBank.length) {
     if (quizFrame < 0) return 'Soal 1';
-    const index = Math.floor(quizFrame / 2);
-    if (quizFrame % 2 === 0) return 'Buka jawaban · ' + quizBank[index].answer;
+    const index = Math.floor(quizFrame / quizPhases.length);
+    if (quizPhase() === 'question') return 'Mulai timer';
+    if (quizPhase() === 'timed') return 'Layar blank saat waktu habis';
+    if (quizPhase() === 'blank') return 'Reveal jawaban';
     if (index + 1 < quizBank.length) return quizQuestionLabel(index + 1);
   }
   const currentAward = announcedAwards[slide - events.length];
@@ -832,6 +881,7 @@ function audienceView() {
   const waiting = () => {
     previousQuiz = null;
     clearInterval(quizClock);
+    document.body.classList.remove('quiz-blackout');
     delete page.dataset.slide;
     page.className = 'audience-waiting';
     page.innerHTML = '<p>Menunggu layar dari Presenter.</p>';
@@ -861,13 +911,8 @@ function audienceView() {
       return;
     }
     const frame = state.quiz;
-    if (frame && previousQuiz && frame.label === previousQuiz.label && frame.question === previousQuiz.question &&
-        frame.answer === previousQuiz.answer) {
-      if (!frame.answer && frame.deadline !== previousQuiz.deadline) {
-        clearInterval(quizClock);
-        startQuizClock(frame.deadline);
-      }
-    } else {
+    if (!frame || !previousQuiz || frame.label !== previousQuiz.label || frame.question !== previousQuiz.question ||
+        frame.phase !== previousQuiz.phase || frame.answer !== previousQuiz.answer || frame.deadline !== previousQuiz.deadline) {
       render(state);
     }
     previousQuiz = frame ?? null;
@@ -1126,6 +1171,11 @@ function presenterLoginView(message = '') {
 
 function expirePresenterSession() {
   presenterCode = '';
+  if (!el('ranking-one-bank')) quizBank = [];
+  quizFrame = -1;
+  quizDeadline = null;
+  clearInterval(quizClock);
+  document.body.classList.remove('quiz-blackout');
   publishPresenter();
   busy = false;
   data = presenterRoster([]);
@@ -1158,6 +1208,7 @@ async function connectPresenter(event) {
     document.body.classList.add('presenting');
     document.querySelector('footer').hidden = false;
     render();
+    void loadPresenterQuiz(code);
     next.focus();
   } catch (error) {
     status.textContent = error.message;
@@ -1170,6 +1221,7 @@ function drawError(error) {
   return ({
     invalid_code: 'Kode akses tidak cocok.',
     registration_unavailable: 'Daftar pendaftaran tertaut belum bisa dibaca. Coba muat ulang dari Sheets.',
+    quiz_unavailable: 'Bank soal Ranking 1 belum bisa dibaca.',
     draw_conflict: 'Nama atau nomor undian bentrok. Periksa tab Undian di Google Sheets.',
     draw_changed: 'Urutan undian sudah berubah. Daftar terbaru akan dimuat.',
     draw_capacity: 'Kapasitas rekap sudah penuh.',
