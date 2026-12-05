@@ -16,7 +16,7 @@ function doPost(event) {
     } catch {
       return reply({error: 'bad_request'});
     }
-    if (!request || !['load', 'save', 'judge_login', 'presenter_login', 'sync_draw', 'draw_history'].includes(request.action)) return reply({error: 'bad_request'});
+    if (!request || !['load', 'save', 'judge_login', 'presenter_login', 'presenter_quiz', 'sync_draw', 'draw_history'].includes(request.action)) return reply({error: 'bad_request'});
 
     const properties = PropertiesService.getScriptProperties();
     const sheetId = properties.getProperty('SPREADSHEET_ID');
@@ -35,6 +35,7 @@ function doPost(event) {
     if (request.action === 'presenter_login') return reply({ok: true});
 
     const spreadsheet = SpreadsheetApp.openById(sheetId);
+    if (request.action === 'presenter_quiz') return reply(readPresenterQuiz(spreadsheet));
     const sheet = spreadsheet.getSheetByName('Penilaian');
     if (!sheet) return reply({error: 'not_configured'});
     if (request.action === 'draw_history') {
@@ -62,6 +63,21 @@ function doPost(event) {
     console.error(error.message);
     return reply({error: 'service_unavailable'});
   }
+}
+
+function readPresenterQuiz(spreadsheet) {
+  const sheet = spreadsheet.getSheetByName('Bank Soal Ranking 1');
+  if (!sheet || sheet.getLastRow() !== 44) return {error: 'quiz_unavailable'};
+  const rows = sheet.getRange(2, 1, 43, 8).getDisplayValues();
+  const quiz = [];
+  for (const [i, row] of rows.entries()) {
+    const [number, question, a, b, c, d, answer, reference] = row.map(value => value.trim());
+    const options = [a, b, c, d];
+    if (Number(number) !== i + 1 || !question || options.some(option => !option) ||
+        new Set(options).size !== 4 || !/^[ABCD]$/.test(answer) || !reference) return {error: 'quiz_unavailable'};
+    quiz.push({number: i + 1, question, options, answer, reference});
+  }
+  return {ok: true, quiz};
 }
 
 function linkedRegistration(spreadsheet) {
