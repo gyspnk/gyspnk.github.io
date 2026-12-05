@@ -58,7 +58,11 @@ function doPost(event) {
       return reply(syncDraw(draw, sheet, incoming, false, registration?.keys));
     }
     if (request.action === 'load') return readParticipants(spreadsheet, sheet, request);
-    return reply(saveChanges(sheet, request.changes));
+    const isPodiumEdit = Array.isArray(request.changes) && request.changes.some(edit =>
+      typeof edit?.cell === 'string' && /^Q\d+$/.test(edit.cell));
+    const registration = isPodiumEdit ? linkedRegistration(spreadsheet) : null;
+    if (registration?.error) return reply({error: registration.error});
+    return reply(saveChanges(sheet, request.changes, registration?.keys));
   } catch (error) {
     console.error(error.message);
     return reply({error: 'service_unavailable'});
@@ -362,7 +366,27 @@ function sameCode(input, expected) {
   return difference === 0;
 }
 
-function saveChanges(sheet, changes) {
+function validateBiblePlacements(rows, edits, active) {
+  const updates = new Map(edits.map(edit => [edit.row, edit]));
+  const occupied = new Set();
+  const assignsRank = edits.some(edit => edit.value !== '');
+  for (const [index, row] of rows.entries()) {
+    const edit = updates.get(FIRST_ROW + index);
+    const inRoster = row[0] === CATEGORIES[3] && row[1] && (!active || active.has(drawParticipantKey(row)));
+    if (!inRoster) {
+      if (edit) return 'participant_changed';
+      continue;
+    }
+    const saved = [1, 2, 3].includes(Number(row[16])) ? Number(row[16]) : '';
+    if (edit?.previousRank !== undefined && edit.previousRank !== saved) return 'rank_unavailable';
+    const next = edit ? edit.value : saved;
+    if (next === '') continue;
+    if (assignsRank && occupied.has(next)) return 'rank_unavailable';
+    occupied.add(next);
+  }
+}
+
+function saveChanges(sheet, changes, active) {
   if (!Array.isArray(changes) || !changes.length || changes.length > MAX_CHANGES) return {error: 'bad_request'};
   const edits = changes.map(parseChange);
   if (edits.some(edit => !edit) || new Set(edits.map(edit => edit.cell)).size !== edits.length) return {error: 'bad_request'};
@@ -381,6 +405,11 @@ function saveChanges(sheet, changes) {
       if (edit.column === 3 && grade && grade !== String(edit.value)) {
         return {error: 'participant_changed'};
       }
+    }
+    const placements = edits.filter(edit => edit.column === 17);
+    if (placements.length) {
+      const error = validateBiblePlacements(occupiedRows(sheet, 17), placements, active);
+      if (error) return {error};
     }
     for (const {row, column, value} of edits) {
       if (column === 3 && String(participants[row - first][2]).trim()) continue;
@@ -408,9 +437,11 @@ function parseChange(change) {
   }
   if (ranking !== (column >= 16)) return null;
   const min = ranking ? 1 : 0;
-  const max = column === 16 ? 35 : column === 17 ? 999 : 100;
+  const max = column === 16 ? 35 : column === 17 ? 3 : 100;
   if (value !== '' && (!Number.isInteger(value) || value < min || value > max)) return null;
-  return {cell: change.cell, row, column, category: change.category, participant: change.participant, value};
+  const previousRank = column === 17 ? change.previousRank : undefined;
+  if (previousRank !== undefined && !['', 1, 2, 3].includes(previousRank)) return null;
+  return {cell: change.cell, row, column, category: change.category, participant: change.participant, value, previousRank};
 }
 
 function reply(payload) {
