@@ -9,7 +9,7 @@
   <meta property="og:description" content="Grow in Christ, Be a Blessing! · Selasa, 8 Desember 2026">
   <meta property="og:image" content="https://gyspnk.github.io/pastoral-cup-2026/latihan-panggung.webp">
   <title>Pastoral Cup 2026 · Kelas 5–9</title>
-  <link rel="stylesheet" href="school-program.css?v=16">
+  <link rel="stylesheet" href="school-program.css?v=17">
 </head>
 <body>
 <main>
@@ -1504,7 +1504,9 @@ const rubrics = [
 ];
 const artsTieRule = 'Jika seri, bandingkan rata-rata C1, C2, C3, lalu C4. Jika seluruh nilai tetap sama, peserta berbagi peringkat.';
 const query = new URLSearchParams(location.search);
-let accessCode = '', rows = [], pulling = false;
+const judgeSessionKey = 'pastoral-cup-judge-session';
+let judgeSession = '', restoringJudgeSession = false, judgeStarted = false;
+let rows = [], pulling = false;
 let sampleMode = false, sampleScores = {}, sheetAuthorized = false;
 let pending = {}, sending = false, selectedRow = '', saveError = '', lastSync = '';
 let biblePodiumDraft = null;
@@ -1559,11 +1561,10 @@ async function postJudgeRequest(payload) {
   }
 }
 async function api(action, changes) {
-  const result = await postJudgeRequest({action, code: accessCode, changes});
-  if (result.error === 'invalid_code') {
-    if (sheetAuthorized) disconnect();
-    else accessCode = '';
-    throw new Error('Kode akses tidak cocok. Periksa kode dari panitia.');
+  const result = await postJudgeRequest({action, session: judgeSession, changes});
+  if (result.error === 'invalid_code' || result.error === 'session_expired') {
+    disconnect();
+    throw new Error('Sesi juri berakhir. Masukkan kembali kode akses.');
   }
   if (result.error === 'participant_changed') throw new Error('Daftar peserta telah berubah. Nilai tertunda perlu diperiksa oleh panitia.');
   if (!result.ok) throw new Error('Layanan penilaian belum siap. Silakan coba lagi atau hubungi panitia.');
@@ -1571,13 +1572,16 @@ async function api(action, changes) {
 }
 
 async function pull() {
-  if (!accessCode || pulling || sending || (sheetAuthorized && hasScoreDraft())) return;
+  if (!judgeSession || pulling || sending || (sheetAuthorized && hasScoreDraft())) return;
   pulling = true;
+  updateJudgeSetup();
+  updateScoreNavigation();
   try {
     const result = await api('load');
     if (sending || (sheetAuthorized && hasScoreDraft())) return;
     sampleMode = false;
     sheetAuthorized = true;
+    judgeStarted = true;
     judgeTeams = result.teamMembers || {};
     rows = scoringRows(result.values || []);
     lastSync = 'pukul ' + new Date().toLocaleTimeString('id-ID');
@@ -1588,6 +1592,8 @@ async function pull() {
     saveError = error.message;
   } finally {
     pulling = false;
+    updateJudgeSetup();
+    updateScoreNavigation();
     showStatus();
   }
 }
@@ -1615,7 +1621,8 @@ function updateScoreNavigation() {
   for (const input of inputs) input.disabled = sending;
   el('saveScores').disabled = sending || !dirty;
   el('refreshRoster').disabled = sending || dirty;
-  el('judgeLogout').disabled = sending || dirty || Boolean(biblePodiumDraft);
+  el('judgeLogout').disabled = sending || pulling || dirty || Boolean(biblePodiumDraft);
+  el('judgeExitSession').disabled = sending || pulling || dirty || Boolean(biblePodiumDraft);
   el('nextParticipant').disabled = sending || dirty || !row || !inputs.length ||
     inputs.some(input => input.value === '' || !input.checkValidity()) ||
     select.selectedIndex >= select.options.length - 1;
@@ -1656,33 +1663,65 @@ async function saveVisibleScores() {
     if (!hasScoreDraft()) await pull();
   }
 }
-async function connect(event) {
+function rememberJudgeSession(value) {
+  judgeSession = value;
+  try {
+    if (value) sessionStorage.setItem(judgeSessionKey, value);
+    else sessionStorage.removeItem(judgeSessionKey);
+  } catch {}
+}
+async function restoreJudgeSession() {
+  try { judgeSession = sessionStorage.getItem(judgeSessionKey) || ''; } catch {}
+  if (!judgeSession) return;
+  restoringJudgeSession = true;
+  updateFormAccess();
+  showStatus('Memeriksa sesi juri…');
+  try {
+    const result = await postJudgeRequest({action: 'judge_login', session: judgeSession});
+    if (!result.ok) {
+      rememberJudgeSession('');
+      saveError = 'Sesi juri berakhir. Masukkan kembali kode akses.';
+    }
+  } catch (error) {
+    judgeSession = '';
+    saveError = error.message;
+  } finally {
+    restoringJudgeSession = false;
+    updateFormAccess();
+    showStatus();
+  }
+}
+async function connectJudge(event) {
   event.preventDefault();
-  if (!judgeApi || pulling || sending || !judgeSetupReady()) return;
+  if (!judgeApi || restoringJudgeSession || judgeSession || el('judgeSubmit').disabled) return;
   const input = el('judgeCode');
-  accessCode = input.value.trim();
-  if (!accessCode) return;
+  const code = input.value.trim();
+  if (!code) return;
   el('judgeSubmit').disabled = true;
   el('demoForm').disabled = true;
   showStatus('Memeriksa kode akses…');
   try {
-    await pull();
-    if (sheetAuthorized) {
-      input.value = '';
-      el('judgeParticipant').focus();
-    } else {
-      accessCode = '';
-      input.select();
-    }
+    const result = await postJudgeRequest({action: 'judge_login', code});
+    if (result.error === 'invalid_code') throw new Error('Kode akses tidak cocok. Periksa kode dari panitia.');
+    if (!result.ok || typeof result.session !== 'string') throw new Error('Sesi juri belum bisa dibuka. Coba lagi.');
+    rememberJudgeSession(result.session);
+    input.value = '';
+    saveError = '';
+    updateFormAccess();
+    showStatus();
+    el('judgeCategory').focus();
+  } catch (error) {
+    saveError = error.message;
+    showStatus();
+    input.select();
   } finally {
     el('judgeSubmit').disabled = false;
     el('demoForm').disabled = false;
   }
 }
-function disconnect() {
-  accessCode = '';
+function leaveJudgeScoring() {
+  judgeStarted = false;
   sheetAuthorized = false;
-  sampleMode = false;
   sampleScores = {};
   rows = [];
   judgeTeams = {};
@@ -1698,6 +1737,11 @@ function disconnect() {
   populateParticipants();
   updateFormAccess();
   showStatus();
+}
+function disconnect() {
+  rememberJudgeSession('');
+  sampleMode = false;
+  leaveJudgeScoring();
 }
 function queueInput(input, row, column) {
   if (!sampleMode && input.checkValidity()) {
@@ -1970,8 +2014,9 @@ function judgeSetupReady() {
 }
 function updateJudgeSetup() {
   el('judgeRoleField').hidden = el('judgeCategory').value === '';
-  el('judgeAccessFields').hidden = !judgeSetupReady();
-  el('judgeCode').required = judgeSetupReady();
+  el('startJudgeScoring').disabled = !judgeSetupReady() || pulling;
+  el('judgeCategory').disabled = pulling;
+  el('judgeRole').disabled = pulling;
 }
 function setJudgeRoles() {
   const role = el('judgeRole');
@@ -1981,13 +2026,17 @@ function setJudgeRoles() {
   updateJudgeSetup();
 }
 function updateFormAccess() {
-  const entered = sampleMode || sheetAuthorized;
+  const entered = judgeStarted;
+  const canChoose = Boolean(judgeSession) || sampleMode;
+  el('judgeLogin').hidden = canChoose || restoringJudgeSession;
   el('judgeFields').hidden = !entered;
-  el('judgeSetup').hidden = entered;
+  el('judgeSetup').hidden = entered || !canChoose || restoringJudgeSession;
   el('judgeSessionBar').hidden = !entered;
+  el('judgeExitSession').hidden = !canChoose;
   el('judgeActiveLabel').textContent = entered
     ? cats[Number(el('judgeCategory').value)] + ' · ' + el('judgeRole').selectedOptions[0].textContent : '';
   el('refreshRoster').hidden = !sheetAuthorized;
+  updateJudgeSetup();
   updateScoreNavigation();
 }
 function judgeView() {
@@ -1997,19 +2046,21 @@ function judgeView() {
   page.innerHTML = `<div class="judge-overview">
     <div>
       <h1 class="judge-title">Form penilaian</h1>
-      <div id="judgeSetup">
-        <form id="judgeLogin" class="judge-setup-flow">
+      <form id="judgeLogin" class="judge-setup-flow">
+        <label class="judge-picker"><span>Kode akses juri</span><input id="judgeCode" type="password" autocomplete="off" maxlength="64" required></label>
+        <div class="judge-actions"><button id="judgeSubmit" type="submit" class="primary">Masuk</button><button id="demoForm" type="button">Coba form</button></div>
+      </form>
+      <div id="judgeSetup" hidden>
+        <form id="judgeChoose" class="judge-setup-flow">
           <label class="judge-picker"><span>Cabang lomba</span><select id="judgeCategory" required></select></label>
           <label id="judgeRoleField" class="judge-picker" hidden><span>Juri atau petugas</span><select id="judgeRole" required></select></label>
-          <div id="judgeAccessFields" hidden>
-            <label class="judge-picker"><span>Kode akses juri</span><input id="judgeCode" type="password" autocomplete="off" maxlength="64"></label>
-            <div class="judge-actions"><button id="judgeSubmit" type="submit" class="primary">Masuk ke penilaian</button><button id="demoForm" type="button">Coba form</button></div>
-          </div>
+          <div class="judge-actions"><button id="startJudgeScoring" type="submit" class="primary" disabled>Mulai penilaian</button></div>
         </form>
       </div>
       <div id="judgeSessionBar" class="judge-actions" hidden>
         <p id="judgeActiveLabel"></p><button id="judgeLogout" type="button">Ganti cabang atau juri</button>
       </div>
+      <div class="judge-actions"><button id="judgeExitSession" type="button" hidden>Keluar</button></div>
       <p id="syncStatus" role="status"></p>
     </div>
   </div>
@@ -2053,7 +2104,7 @@ function judgeView() {
   }
   category.onchange = setJudgeRoles;
   el('judgeRole').onchange = updateJudgeSetup;
-  el('judgeLogin').onsubmit = connect;
+  el('judgeLogin').onsubmit = connectJudge;
   el('biblePodium').onsubmit = saveBiblePodium;
   el('refreshRoster').onclick = refreshJudgeRoster;
   el('saveScores').onclick = saveVisibleScores;
@@ -2070,14 +2121,37 @@ function judgeView() {
     scoreInputs()[0]?.focus();
   };
   el('judgeLogout').onclick = () => {
-    if (!sending && !hasScoreDraft() && !biblePodiumDraft) {
-      disconnect();
+    if (!sending && !pulling && !hasScoreDraft() && !biblePodiumDraft) {
+      leaveJudgeScoring();
       el('judgeCategory').focus();
     }
   };
+  el('judgeExitSession').onclick = () => {
+    if (!sending && !pulling && !hasScoreDraft() && !biblePodiumDraft) {
+      disconnect();
+      el('judgeCode').focus();
+    }
+  };
   el('demoForm').onclick = () => {
-    if (!judgeSetupReady() || pulling || sending) return;
     sampleMode = true;
+    saveError = '';
+    updateFormAccess();
+    showStatus();
+    category.focus();
+  };
+  el('judgeChoose').onsubmit = async event => {
+    event.preventDefault();
+    if (!judgeSetupReady() || pulling || sending || judgeStarted) return;
+    if (!sampleMode) {
+      if (!judgeSession) return;
+      el('startJudgeScoring').disabled = true;
+      showStatus('Memuat daftar peserta…');
+      await pull();
+      updateFormAccess();
+      if (judgeStarted) select.focus();
+      return;
+    }
+    judgeStarted = true;
     sampleScores = {};
     const categoryName = cats[Number(category.value)];
     rows = [3, 1, 2].map((number, index) => {
@@ -2097,6 +2171,7 @@ function judgeView() {
   };
   updateFormAccess();
   showStatus();
+  void restoreJudgeSession();
   setInterval(() => {
     if (!document.hidden && sheetAuthorized) void pull();
   }, 8000);
