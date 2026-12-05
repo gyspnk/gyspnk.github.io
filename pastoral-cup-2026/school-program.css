@@ -236,9 +236,10 @@ body.presenting .hero { min-height: clamp(420px, 72vh, 780px); }
 }
 .quiz-card-pairs .quiz-letter { width: 100%; aspect-ratio: 18/11; font-size: clamp(2rem, 7vw, 6.8rem); }
 .quiz-option-text { font-size: clamp(1rem, 2.2vw, 2.1rem); font-weight: 650; line-height: 1.18; overflow-wrap: anywhere; }
-.quiz-reveal .quiz-options li:not(.quiz-correct) { border-color: transparent; }
-.quiz-options .quiz-correct { outline: 3px solid var(--quiz-gold); outline-offset: 2px; }
-.quiz-check { color: var(--quiz-gold); font-size: clamp(1.1rem, 2vw, 2rem); font-weight: 850; }
+.quiz-reveal .quiz-options li:not(.quiz-correct) { background: #233044; border-color: transparent; color: #d9e3ec; }
+.quiz-reveal .quiz-options li:not(.quiz-correct) .quiz-letter { background: #34415a; color: #e9f0f7; }
+.quiz-options .quiz-correct { outline: 3px solid var(--choice-line); outline-offset: 2px; }
+.quiz-check { color: var(--choice-line); font-size: clamp(1.1rem, 2vw, 2rem); font-weight: 850; }
 .quiz-reference { min-height: 1.5em; font-size: clamp(.85rem, 1.5vw, 1.4rem); color: var(--quiz-gold); }
 .quiz-timer {
   position: relative;
@@ -360,7 +361,7 @@ input:invalid:not(:placeholder-shown):focus { border-color: var(--accent); }
 @keyframes arrive { from { opacity: .45; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes picture-in { from { opacity: .55; } to { opacity: 1; } }
 @keyframes question-in { from { transform: translateY(4px); } to { transform: none; } }
-@keyframes correct-outline { from { outline-color: #f5cf8155; } to { outline-color: var(--quiz-gold); } }
+@keyframes correct-outline { from { outline-color: transparent; } to { outline-color: var(--choice-line); } }
 @media (prefers-reduced-motion: no-preference) {
   .hero-heading, .event-details, .session-copy, .program > h2, #agenda, .judge-overview,
   .award-reveal:not(.award-open) .award-heading { animation: arrive .22s ease-out both; }
@@ -433,3 +434,9 @@ input:invalid:not(:placeholder-shown):focus { border-color: var(--accent); }
   .judge-screen #scoreFields label { padding: 8px; }
   .judge-screen #scoreSaveControls .judge-actions > button { flex: 1 1 auto; }
 }
+
+/* Ranking 1 blackout between the countdown and the answer. */
+.quiz-blank-stage { min-height: min(62dvh, 620px); background: #000; }
+body.audience-window.quiz-blackout, :root:has(body.audience-window.quiz-blackout) { background: #000; }
+body.audience-window.quiz-blackout .quiz-blank-stage { position: fixed; inset: 0; z-index: 3; }
+body.audience-window.quiz-blackout .audience-full { display: none; }
