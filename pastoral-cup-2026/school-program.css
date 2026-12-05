@@ -407,10 +407,10 @@ input:invalid:not(:placeholder-shown):focus { border-color: var(--accent); }
 .judging .judge-screen { max-width: 880px; margin-inline: auto; }
 .judge-screen .judge-overview { display: block; }
 .judge-screen .judge-title { font-size: clamp(2.5rem, 6.5vw, 4.9rem); }
-.judge-screen #judgeLogin { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; max-width: 520px; margin-top: 27px; }
+.judge-screen .judge-setup-flow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; max-width: 520px; margin-top: 27px; }
 .judge-picker { display: grid; gap: 7px; }
 .judge-picker select, .judge-picker input, .judge-selector-strip select { min-height: 46px; width: 100%; }
-.judge-screen #judgeLogin .judge-actions { margin-top: 14px; }
+.judge-screen .judge-setup-flow .judge-actions { margin-top: 14px; }
 .judge-screen #judgeActiveLabel { font-weight: 720; margin-right: auto; }
 .judge-screen #judgeSessionBar { margin-top: 18px; }
 .judge-screen #judgeFields { background: rgba(255,255,255,.55); border: 1px solid var(--rule); border-radius: 12px; padding: clamp(16px, 4vw, 32px); }
