@@ -9,7 +9,7 @@
   <meta property="og:description" content="Grow in Christ, Be a Blessing! · Selasa, 8 Desember 2026">
   <meta property="og:image" content="https://gyspnk.github.io/pastoral-cup-2026/latihan-panggung.webp">
   <title>Pastoral Cup 2026 · Kelas 5–9</title>
-  <link rel="stylesheet" href="school-program.css?v=18">
+  <link rel="stylesheet" href="school-program.css?v=19">
 </head>
 <body>
 <main>
@@ -1619,18 +1619,21 @@ async function api(action, changes) {
     throw new Error('Sesi juri berakhir. Masukkan kembali kode akses.');
   }
   if (result.error === 'participant_changed') throw new Error('Daftar peserta telah berubah. Nilai tertunda perlu diperiksa oleh panitia.');
+  if (result.error === 'rank_unavailable') {
+    throw Object.assign(new Error('Peringkat sudah terisi atau baru berubah. Periksa daftar juara lalu pilih lagi.'), {code: 'rank_unavailable'});
+  }
   if (!result.ok) throw new Error('Layanan penilaian belum siap. Silakan coba lagi atau hubungi panitia.');
   return result;
 }
 
 async function pull() {
-  if (!judgeSession || pulling || sending || (sheetAuthorized && hasScoreDraft())) return;
+  if (!judgeSession || pulling || sending || (sheetAuthorized && (hasScoreDraft() || biblePodiumDraft))) return;
   pulling = true;
   updateJudgeSetup();
   updateScoreNavigation();
   try {
     const result = await api('load');
-    if (sending || (sheetAuthorized && hasScoreDraft())) return;
+    if (sending || (sheetAuthorized && (hasScoreDraft() || biblePodiumDraft))) return;
     sampleMode = false;
     sheetAuthorized = true;
     judgeStarted = true;
@@ -1669,13 +1672,16 @@ function updateScoreNavigation() {
   const row = currentJudgeRow();
   const inputs = scoreInputs();
   const dirty = hasScoreDraft();
-  select.disabled = sending || dirty || select.options.length < 2;
+  const pendingRank = Boolean(biblePodiumDraft);
+  select.disabled = sending || dirty || pendingRank || select.options.length < 2;
   for (const input of inputs) input.disabled = sending;
   el('saveScores').disabled = sending || !dirty;
-  el('refreshRoster').disabled = sending || dirty;
+  el('refreshRoster').disabled = sending || dirty || pendingRank;
+  el('bibleRankSelect').disabled = sending || pulling || dirty || !row;
+  el('saveBiblePodium').disabled = sending || pulling || dirty || !pendingRank;
   el('judgeLogout').disabled = sending || pulling || dirty || Boolean(biblePodiumDraft);
   el('judgeExitSession').disabled = sending || pulling || dirty || Boolean(biblePodiumDraft);
-  el('nextParticipant').disabled = sending || dirty || !row || !inputs.length ||
+  el('nextParticipant').disabled = sending || dirty || pendingRank || !row || !inputs.length ||
     inputs.some(input => input.value === '' || !input.checkValidity()) ||
     select.selectedIndex >= select.options.length - 1;
 }
@@ -1781,8 +1787,8 @@ function leaveJudgeScoring() {
   saveError = '';
   selectedRow = '';
   biblePodiumDraft = null;
-  el('bibleWinners').removeAttribute('data-signature');
   el('bibleWinners').replaceChildren();
+  el('bibleRankSelect').value = '';
   el('bibleSaveStatus').textContent = '';
   showScoreSave('');
   el('judgeParticipant').dataset.signature = '';
@@ -1839,139 +1845,84 @@ function biblePodiumRanks(groups, count) {
   }
   return ranks;
 }
-function bibleParticipantId(row) {
-  return drawParticipantKey(row.cells);
-}
-function savedBiblePodium(participants) {
-  return [1, 2, 3].map(rank => participants
-    .filter(row => Number(sampleMode ? sampleScores['Q' + row.index] : row.cells[16]) === rank)
-    .map(bibleParticipantId).sort());
-}
-function renderBiblePodium(participants, options) {
-  const winners = el('bibleWinners');
-  const saved = savedBiblePodium(participants);
-  const groups = biblePodiumDraft?.winners ?? saved;
-  const optionsById = participants.map((row, index) => [bibleParticipantId(row), options[index].label]);
-  const signature = JSON.stringify([optionsById, saved, groups]);
-  el('saveBiblePodium').disabled = !participants.length;
-  if (winners.dataset.signature === signature) return;
-  winners.dataset.signature = signature;
-  winners.replaceChildren();
-  const ranks = biblePodiumRanks(groups, participants.length);
-  const update = (rank, values, focus) => {
-    biblePodiumDraft ??= {baseline: JSON.stringify(saved), winners: saved.map(group => [...group])};
-    biblePodiumDraft.winners[rank - 1] = values;
-    el('bibleSaveStatus').textContent = '';
-    renderBiblePodium(participants, options);
-    updateScoreNavigation();
-    el(focus)?.focus();
-  };
 
-  for (const rank of ranks) {
-    const group = document.createElement('div');
-    group.className = 'bible-rank';
-    const values = groups[rank - 1].length ? groups[rank - 1] : [''];
-    values.forEach((value, index) => {
-      const label = document.createElement('label');
-      const caption = document.createElement('span');
-      caption.textContent = 'Juara ' + rank + (index ? ' · Pemenang seri ' + (index + 1) : '');
-      const select = document.createElement('select');
-      select.id = 'bible-rank-' + rank + '-' + index;
-      select.dataset.rank = rank;
-      select.required = true;
-      select.add(new Option('Pilih peserta', ''));
-      for (const [id, text] of optionsById) select.add(new Option(text, id));
-      select.value = value;
-      if (select.selectedIndex < 0) select.selectedIndex = 0;
-      select.onchange = () => {
-        const nextValues = [...values];
-        nextValues[index] = select.value;
-        update(rank, nextValues, select.id);
-      };
-      label.append(caption, select);
-      group.append(label);
-      if (index) {
-        const remove = document.createElement('button');
-        remove.type = 'button';
-        remove.textContent = 'Hapus pilihan seri';
-        remove.setAttribute('aria-label', 'Hapus pilihan seri ' + (index + 1) + ' untuk Juara ' + rank);
-        remove.onclick = () => update(rank, values.filter((_, current) => current !== index), 'bible-rank-' + rank + '-0');
-        group.append(remove);
-      }
-    });
-    if (values.every(Boolean) && values.length < participants.length) {
-      const add = document.createElement('button');
-      add.type = 'button';
-      add.textContent = 'Tambah pemenang seri';
-      add.setAttribute('aria-label', 'Tambah pemenang seri untuk Juara ' + rank);
-      add.onclick = () => update(rank, [...values, ''], 'bible-rank-' + rank + '-' + values.length);
-      group.append(add);
-    }
-    winners.append(group);
-  }
+const bibleRanks = [1, 2, 3];
+
+function bibleRankOf(row) {
+  const rank = Number(sampleMode ? sampleScores['Q' + row.index] : row.cells[16]);
+  return bibleRanks.includes(rank) ? rank : '';
 }
+
+function renderBiblePodium() {
+  const row = currentJudgeRow();
+  const rankSelect = el('bibleRankSelect');
+  const savedRank = row ? bibleRankOf(row) : '';
+  const participants = rows.filter(item => item.cells[0] === cats[3]);
+  rankSelect.options[0].textContent = savedRank === '' ? 'Pilih peringkat' : 'Kosongkan peringkat';
+  const winners = el('bibleWinners');
+  winners.replaceChildren();
+  for (const rank of bibleRanks) {
+    const holders = participants.filter(person => bibleRankOf(person) === rank);
+    const names = holders.map(person => person.cells[1]).join(' dan ');
+    const option = rankSelect.options[rank];
+    const occupied = holders.some(person => person.index !== row?.index);
+    option.disabled = occupied;
+    option.textContent = 'Juara ' + rank + (occupied ? ' (sudah terisi)' : '');
+    const item = document.createElement('li');
+    const label = document.createElement('span');
+    const name = document.createElement('strong');
+    label.textContent = 'Juara ' + rank;
+    name.textContent = names || 'Belum dipilih';
+    item.append(label, name);
+    winners.append(item);
+  }
+  rankSelect.value = String(biblePodiumDraft?.value ?? savedRank);
+  updateScoreNavigation();
+}
+
+function chooseBibleRank() {
+  const row = currentJudgeRow();
+  if (!row || sending || hasScoreDraft()) return;
+  const select = el('bibleRankSelect');
+  const value = select.value ? Number(select.value) : '';
+  const previousRank = bibleRankOf(row);
+  biblePodiumDraft = value === previousRank || select.selectedOptions[0]?.disabled ? null
+    : {index: row.index, value, previousRank};
+  el('bibleSaveStatus').textContent = biblePodiumDraft ? 'Perubahan belum disimpan.' : '';
+  updateScoreNavigation();
+}
+
 async function saveBiblePodium(event) {
   event.preventDefault();
-  if (!sampleMode && (!sheetAuthorized || sending || pulling)) {
-    el('bibleSaveStatus').textContent = 'Tunggu sinkronisasi selesai, lalu tekan Simpan juara.';
-    return;
-  }
-  const groups = [[], [], []];
-  for (const select of el('bibleWinners').querySelectorAll('select')) groups[Number(select.dataset.rank) - 1].push(select.value);
-  const selections = groups.flat();
+  const row = currentJudgeRow();
+  const draft = biblePodiumDraft;
+  if (!row || row.index !== draft?.index || sending || pulling || hasScoreDraft() ||
+      (!sampleMode && !sheetAuthorized)) return;
   const status = el('bibleSaveStatus');
-  if (hasScoreDraft()) {
-    status.textContent = 'Simpan perubahan eliminasi sebelum menyimpan juara.';
-    return;
-  }
-  if (!selections.length || selections.includes('')) return;
-  if (new Set(selections).size !== selections.length) {
-    status.textContent = 'Pilih peserta yang berbeda untuk setiap juara.';
-    return;
-  }
-  const selected = new Map(groups.flatMap((group, index) => group.map(id => [id, index + 1])));
-  const participants = rows.filter(row => row.cells[0] === cats[3]);
-  if (sampleMode) {
-    for (const row of participants) sampleScores['Q' + row.index] = selected.get(bibleParticipantId(row)) ?? '';
-    biblePodiumDraft = null;
-    populateParticipants();
-    status.textContent = 'Juara contoh tersimpan di pratinjau.';
-    return;
-  }
-
+  const button = el('saveBiblePodium');
+  const cell = 'Q' + row.index;
   setJudgeSaving(true);
-  el('saveBiblePodium').textContent = 'Menyimpan juara…';
-  status.textContent = 'Menyimpan juara ke Google Sheets…';
-  const baseline = biblePodiumDraft?.baseline ?? JSON.stringify(savedBiblePodium(participants));
+  button.textContent = 'Menyimpan juara…';
+  status.textContent = 'Menyimpan peringkat…';
   try {
-    const result = await api('load');
-    if (result.drawWarning) throw new Error('Daftar peserta belum tersinkron. Periksa tab Undian.');
-    const current = scoringRows(result.values).filter(row => row.cells[0] === cats[3]);
-    const currentIds = new Set(current.map(bibleParticipantId));
-    if (baseline !== JSON.stringify(savedBiblePodium(current)) ||
-        groups.some((group, index) => Boolean(group.length) !== biblePodiumRanks(groups, current.length).includes(index + 1)) ||
-        selections.some(id => !currentIds.has(id))) {
-      biblePodiumDraft = null;
-      el('bibleWinners').removeAttribute('data-signature');
-      throw new Error('Hasil atau daftar peserta berubah. Periksa pilihan juara, lalu simpan lagi.');
+    if (sampleMode) {
+      await new Promise(resolve => setTimeout(resolve, 500));
+      sampleScores[cell] = draft.value;
+    } else {
+      await api('save', [{cell, category: row.cells[0], participant: row.cells[1], value: draft.value, previousRank: draft.previousRank}]);
+      row.cells[16] = draft.value;
     }
-
-    const edits = [];
-    for (const row of current) {
-      const rank = selected.get(bibleParticipantId(row));
-      const previous = Number(row.cells[16]);
-      if (rank === previous || (!rank && ![1, 2, 3].includes(previous))) continue;
-      edits.push({cell: 'Q' + row.index, value: rank ?? '', category: row.cells[0], participant: row.cells[1]});
-    }
-    if (edits.length) await api('save', edits);
     biblePodiumDraft = null;
-    status.textContent = 'Juara tersimpan di Google Sheets.';
+    status.textContent = draft.value === '' ? 'Peringkat dikosongkan.' : 'Juara ' + draft.value + ' tersimpan.';
   } catch (error) {
-    status.textContent = sheetAuthorized ? error.message : '';
+    if (error.code === 'rank_unavailable') biblePodiumDraft = null;
+    if (sheetAuthorized || sampleMode) status.textContent = error.message;
+    else showStatus(error.message);
   } finally {
+    button.textContent = 'Simpan juara';
     setJudgeSaving(false);
-    el('saveBiblePodium').textContent = 'Simpan juara';
-    await pull();
+    if (sheetAuthorized || sampleMode) renderBiblePodium();
+    if (!biblePodiumDraft) await pull();
   }
 }
 function populateParticipants() {
@@ -1999,17 +1950,10 @@ function populateParticipants() {
     select.dataset.signature = signature;
   }
   el('biblePodium').hidden = category !== 3;
-  const participantField = select.parentElement;
-  if (category === 3) {
-    if (participantField.parentElement !== el('bibleElimination')) el('bibleElimination').append(participantField);
-    el('judgeParticipantLabel').textContent = 'Catat eliminasi (opsional)';
-  } else {
-    if (participantField.parentElement !== el('judgeSelectors')) el('judgeSelectors').append(participantField);
-    el('judgeParticipantLabel').textContent = 'Peserta atau tim';
-  }
-  if (category === 3) renderBiblePodium(participants, options);
+  el('judgeParticipantLabel').textContent = category === 3 ? 'Nama peserta' : 'Peserta atau tim';
+  if (category === 3) renderBiblePodium();
   el('judgeHelp').textContent = category === 3
-    ? 'Pilih pemenang dari daftar nama. Gunakan Tambah pemenang seri jika peringkatnya sama.'
+    ? 'Pilih nama peserta dan simpan peringkatnya. Setiap posisi Juara 1–3 diisi satu peserta.'
     : 'Tiga juri menilai tiap kriteria dengan skor 0–100. ' + artsTieRule;
   if (!el('scoreFields').contains(document.activeElement)) showScore();
 }
@@ -2127,12 +2071,16 @@ function judgeView() {
     <form id="biblePodium" hidden>
       <fieldset id="biblePodiumFields">
         <legend>Juara Ranking 1 Alkitab</legend>
-        <div id="bibleWinners" class="judge-grid"></div>
-        <button id="saveBiblePodium" type="submit" class="primary">Simpan juara</button>
+        <div class="bible-placement">
+          <label class="judge-picker" for="bibleRankSelect"><span>Peringkat peserta</span>
+            <select id="bibleRankSelect" disabled><option value="">Pilih peringkat</option><option value="1">Juara 1</option><option value="2">Juara 2</option><option value="3">Juara 3</option></select>
+          </label>
+          <button id="saveBiblePodium" type="submit" class="primary" disabled>Simpan juara</button>
+        </div>
         <p id="bibleSaveStatus" role="status"></p>
+        <ol id="bibleWinners" class="bible-winners" aria-label="Daftar juara tersimpan"></ol>
       </fieldset>
     </form>
-    <div class="judge-grid" id="bibleElimination"></div>
     <details id="judgeTeamMembers" hidden><summary id="judgeTeamTitle">Anggota tim</summary><div id="judgeTeamList"></div></details>
     <div id="scoreFields" class="judge-grid"></div>
     <div class="judge-totals"><p id="scoreTotal"></p><p id="finalScore"></p></div>
@@ -2158,12 +2106,17 @@ function judgeView() {
   el('judgeRole').onchange = updateJudgeSetup;
   el('judgeLogin').onsubmit = connectJudge;
   el('biblePodium').onsubmit = saveBiblePodium;
+  el('bibleRankSelect').onchange = chooseBibleRank;
   el('refreshRoster').onclick = refreshJudgeRoster;
   el('saveScores').onclick = saveVisibleScores;
   const select = el('judgeParticipant');
   select.onchange = () => {
     showScoreSave('');
     showScore(true);
+    if (el('judgeCategory').value === '3') {
+      el('bibleSaveStatus').textContent = '';
+      renderBiblePodium();
+    }
     if (hasScoreDraft()) showScoreSave('Ada draf nilai. Simpan sebelum memilih peserta lain.', 'draft');
   };
   el('nextParticipant').onclick = () => {
