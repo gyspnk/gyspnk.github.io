@@ -31,24 +31,72 @@ function doPost(event) {
       if (!draw) return reply({error: 'not_configured'});
       const incoming = parseDrawEntries(request.entries);
       if (!incoming) return reply({error: 'bad_draw'});
-      return reply(syncDraw(draw, sheet, incoming));
+      const registration = linkedRegistration(spreadsheet);
+      if (registration?.error) return reply({error: registration.error});
+      if (registration?.keys && incoming.some(row => !registration.keys.has(drawParticipantKey(row)))) {
+        return reply({error: 'participant_changed'});
+      }
+      return reply(syncDraw(draw, sheet, incoming, false, registration?.keys));
     }
-    if (request.action === 'load') {
-      const draw = spreadsheet.getSheetByName('Undian');
-      const seedTeams = request.includeDraw === true && request.seedTeams === true;
-      const drawWarning = draw && (seedTeams || draw.getLastRow() >= FIRST_ROW)
-        ? syncDraw(draw, sheet, [], seedTeams).error : undefined;
-      const lastRow = Math.min(sheet.getLastRow(), LAST_ROW);
-      const values = lastRow < FIRST_ROW ? [] : sheet.getRange(FIRST_ROW, 1, lastRow - FIRST_ROW + 1, 19).getValues();
-      if (request.includeDraw === true && !draw) return reply({error: 'not_configured'});
-      const drawRows = request.includeDraw === true ? occupiedRows(draw, 4).map(parseDrawRow).filter(Boolean) : undefined;
-      return reply({ok: true, values, drawWarning, draw: drawRows});
-    }
+    if (request.action === 'load') return readParticipants(spreadsheet, sheet, request);
     return reply(saveChanges(sheet, request.changes));
   } catch (error) {
     console.error(error.message);
     return reply({error: 'service_unavailable'});
   }
+}
+
+function linkedRegistration(spreadsheet) {
+  const sheet = spreadsheet.getSheetByName('Pendaftaran Terverifikasi');
+  if (!sheet) return null;
+  const count = Math.min(sheet.getLastRow(), LAST_ROW) - 1;
+  const rows = count > 0 ? sheet.getRange(2, 1, count, 3).getDisplayValues() : [];
+  const labels = {
+    'Vokal Solo Rohani': CATEGORIES[0],
+    'Dance Beregu': CATEGORIES[1],
+    'Vokal Grup Rohani': CATEGORIES[2],
+    'Ranking 1 Alkitab': CATEGORIES[3]
+  };
+  const participants = new Map();
+  const teams = {};
+  for (const [label, className, name] of rows) {
+    if (!label && !className && !name) continue;
+    const category = labels[label];
+    const grade = /^(?:SD|SMP) ([5-9])(?:\s*-\s*[A-Z])?$/.exec(className)?.[1];
+    if (!category || !grade || !name.trim() || name.startsWith('=')) return {error: 'registration_unavailable'};
+    const team = TEAM_CATEGORIES.includes(category);
+    const row = parseDrawRow([category, team ? 'Kelas ' + grade : name, grade, '']);
+    if (!row) return {error: 'registration_unavailable'};
+    const key = drawParticipantKey(row);
+    participants.set(key, row);
+    if (team) {
+      const members = teams[key] || (teams[key] = []);
+      const member = name.trim();
+      if (!members.includes(member)) members.push(member);
+    }
+  }
+  return {participants: [...participants.values()], keys: new Set(participants.keys()), teams};
+}
+
+function readParticipants(spreadsheet, scoring, request) {
+  const draw = spreadsheet.getSheetByName('Undian');
+  const registration = linkedRegistration(spreadsheet);
+  const active = registration?.keys;
+  const seedTeams = !registration && request.includeDraw === true && request.seedTeams === true;
+  const drawWarning = registration?.error || (draw && (active || seedTeams || draw.getLastRow() >= FIRST_ROW)
+    ? syncDraw(draw, scoring, registration?.participants || [], seedTeams, active).error : undefined);
+  if (request.includeDraw === true && !draw) return reply({error: 'not_configured'});
+  const lastRow = Math.min(scoring.getLastRow(), LAST_ROW);
+  const values = lastRow < FIRST_ROW ? [] : scoring.getRange(FIRST_ROW, 1, lastRow - FIRST_ROW + 1, 19).getValues();
+  const drawRows = request.includeDraw === true ? occupiedRows(draw, 4).map(parseDrawRow).filter(Boolean) : undefined;
+  return reply({
+    ok: true,
+    values: active ? values.map(row => row[0] && row[1] && active.has(drawParticipantKey(row)) ? row : []) : values,
+    draw: active ? drawRows?.filter(row => active.has(drawParticipantKey(row))) : drawRows,
+    drawWarning,
+    linkedRoster: Boolean(active),
+    teamMembers: registration?.teams
+  });
 }
 
 function parseDrawEntries(entries) {
@@ -72,8 +120,9 @@ function parseDrawRow(row) {
 }
 
 function drawParticipantKey([category, name, className]) {
-  return JSON.stringify([category, TEAM_CATEGORIES.includes(category)
-    ? String(className).trim()[0] : String(name).trim().normalize('NFC').toLowerCase()]);
+  const grade = String(className ?? '').trim()[0] || '';
+  return JSON.stringify(TEAM_CATEGORIES.includes(category)
+    ? [category, grade] : [category, String(name).trim().normalize('NFC').toLowerCase(), grade]);
 }
 
 function occupiedRows(sheet, width) {
@@ -84,7 +133,7 @@ function occupiedRows(sheet, width) {
   return rows;
 }
 
-function syncDraw(draw, scoring, incoming, seedTeams = false) {
+function syncDraw(draw, scoring, incoming, seedTeams = false, active) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) return {error: 'service_unavailable'};
   try {
@@ -95,6 +144,7 @@ function syncDraw(draw, scoring, incoming, seedTeams = false) {
       const row = parseDrawRow(drawRows[i]);
       if (!row) continue;
       const key = drawParticipantKey(row);
+      if (active && !active.has(key)) continue;
       const position = JSON.stringify([row[0], row[3]]);
       const numbered = row[0] !== CATEGORIES[3] && row[3] !== '';
       if (members.has(key) || (numbered && numbers.has(position))) return {error: 'draw_conflict'};
