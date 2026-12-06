@@ -643,11 +643,19 @@ function showQuizFrame(frame) {
   quizDeadline = quizPhase() === 'timed' ? Date.now() + quizSeconds * 1000 : null;
   render();
   if (quizPhase() === 'blank') el('quizReveal')?.focus({preventScroll: true});
+  else if (quizPhase() === 'timed' && fromQuizAction) el('quizSkipTime')?.focus({preventScroll: true});
   else if (quizPhase() === 'question' && fromQuizAction) el('quizStartTime')?.focus({preventScroll: true});
 }
 
 function quizPhase(frame = quizFrame) {
   return quizPhases[frame % quizPhases.length];
+}
+
+function skipQuizTimer(frame) {
+  if (slide !== quizSlide || quizFrame !== frame) return;
+  const phase = quizPhase(frame);
+  if (phase === 'question') showQuizFrame(frame + 2);
+  if (phase === 'timed') showQuizFrame(frame + 1);
 }
 
 function quizSnapshot() {
@@ -754,22 +762,28 @@ function renderQuiz(frame, audience) {
     options.append(item);
   }
   if (frame.answer) page.querySelector('.quiz-reference').textContent = frame.reference;
-  if (!audience && frame.phase !== 'timed') {
+  const currentFrame = quizFrame;
+  if (!audience) {
     const actions = document.createElement('div');
     actions.className = 'quiz-actions';
-    actions.innerHTML = `${frame.phase === 'question' ? '<button id="quizStartTime" class="primary" type="button">Mulai 20 detik</button>' : ''}
-      ${quizFrame < mainQuestionCount * quizPhases.length ? '<button type="button" id="goToTie">Babak penentu</button>' : ''}
-      <button type="button" id="endQuiz">Akhiri kuis</button>`;
+    const buttons = [];
+    if (frame.phase === 'question') buttons.push('<button id="quizStartTime" class="primary" type="button">Mulai 20 detik</button>');
+    if (frame.phase !== 'answer') buttons.push('<button id="quizSkipTime" type="button">Lewati timer</button>');
+    if (frame.phase !== 'timed') {
+      if (currentFrame < mainQuestionCount * quizPhases.length) buttons.push('<button type="button" id="goToTie">Babak penentu</button>');
+      buttons.push('<button type="button" id="endQuiz">Akhiri kuis</button>');
+    }
+    actions.innerHTML = buttons.join('');
     page.append(actions);
     if (el('quizStartTime')) el('quizStartTime').onclick = () => step(1);
+    if (el('quizSkipTime')) el('quizSkipTime').onclick = () => skipQuizTimer(currentFrame);
     if (el('goToTie')) el('goToTie').onclick = () => showQuizFrame(mainQuestionCount * quizPhases.length);
-    el('endQuiz').onclick = () => go(quizSlide + 1);
+    if (el('endQuiz')) el('endQuiz').onclick = () => go(quizSlide + 1);
   }
   if (frame.phase === 'timed') {
-    const runningFrame = quizFrame;
     startQuizClock(frame.deadline, () => {
       if (audience) renderQuiz({phase: 'blank', label: frame.label}, true);
-      else if (slide === quizSlide && quizFrame === runningFrame) showQuizFrame(runningFrame + 1);
+      else skipQuizTimer(currentFrame);
     });
   }
 }
