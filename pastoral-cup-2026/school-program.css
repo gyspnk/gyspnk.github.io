@@ -297,6 +297,22 @@ body.presenting .hero { min-height: clamp(420px, 72vh, 780px); }
 .presenter-next span { color: var(--muted); font-size: .83rem; }
 .presenter-next strong { overflow-wrap: anywhere; }
 .presenter-display { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 10px; }
+.presenter-music {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px 12px;
+  border-top: 1px solid var(--rule);
+  padding-top: 8px;
+}
+.presenter-music[hidden] { display: none; }
+.presenter-music select { max-width: 100%; }
+.presenter-music #musicPlay { min-width: 4.2rem; }
+.music-volume { display: flex; align-items: center; gap: 7px; }
+.music-volume input { width: clamp(4.75rem, 14vw, 8rem); padding: 0; accent-color: var(--accent); }
+.music-volume span { min-width: 3ch; font-variant-numeric: tabular-nums; }
+#musicStatus { color: var(--muted); }
 #audienceStatus { color: var(--muted); }
 .stage-view .presenter-monitor { display: none; }
 #slidePosition { min-width: 48px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
