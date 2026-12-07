@@ -9,7 +9,7 @@
   <meta property="og:description" content="Grow in Christ, Be a Blessing! · Selasa, 8 Desember 2026">
   <meta property="og:image" content="https://gyspnk.github.io/pastoral-cup-2026/latihan-panggung.webp">
   <title>Pastoral Cup 2026 · Kelas 5–9</title>
-  <link rel="stylesheet" href="school-program.css?v=20">
+  <link rel="stylesheet" href="school-program.css?v=21">
 </head>
 <body>
 <main>
@@ -43,7 +43,7 @@
       <span id="musicStatus" role="status"></span>
     </div>
   </footer>
-<script src="presenter-music.js?v=1"></script>
+<script src="presenter-music.js?v=2"></script>
 <script>
 const artsTiming = [
   'Maksimal 4 menit 30 detik · Transisi 30 detik',
@@ -689,8 +689,8 @@ function quizSnapshot() {
   const label = quizQuestionLabel(index);
   if (phase === 'blank') return {phase, label};
   const {question, options, answer, reference} = quizBank[index];
-  const frame = {phase, label, question, options, deadline: quizDeadline};
-  return phase === 'answer' ? {...frame, answer, reference} : frame;
+  const frame = {phase, label, question, reference, options, deadline: quizDeadline};
+  return phase === 'answer' ? {...frame, answer} : frame;
 }
 
 function startQuizClock(deadline, onExpired) {
@@ -762,12 +762,12 @@ function renderQuiz(frame, audience) {
         ? '<p class="quiz-reveal-label">Jawaban benar</p>'
         : '<div class="quiz-timer" id="quizTimer" role="timer"><strong id="quizSeconds">20</strong><span>detik</span><i aria-hidden="true"></i></div>'}
     </header>
-    <h2 class="quiz-question"></h2>
+    <h2 class="quiz-question"><span class="quiz-question-text"></span><span class="quiz-reference"></span></h2>
     <ol class="quiz-options" role="list"></ol>
-    <p class="quiz-reference"></p>
   </article>`;
   page.querySelector('.quiz-kicker').textContent = frame.label;
-  page.querySelector('.quiz-question').textContent = frame.question;
+  page.querySelector('.quiz-question-text').textContent = frame.question;
+  if (frame.reference) page.querySelector('.quiz-reference').textContent = ` (${frame.reference})`;
   const options = page.querySelector('.quiz-options');
   for (const [index, option] of frame.options.entries()) {
     const letter = quizLetters[index];
@@ -785,7 +785,6 @@ function renderQuiz(frame, audience) {
     }
     options.append(item);
   }
-  if (frame.answer) page.querySelector('.quiz-reference').textContent = frame.reference;
   const currentFrame = quizFrame;
   if (!audience) {
     const actions = document.createElement('div');
@@ -950,6 +949,7 @@ function audienceView() {
     }
     const frame = state.quiz;
     if (!frame || !previousQuiz || frame.label !== previousQuiz.label || frame.question !== previousQuiz.question ||
+        frame.reference !== previousQuiz.reference ||
         frame.phase !== previousQuiz.phase || frame.answer !== previousQuiz.answer || frame.deadline !== previousQuiz.deadline) {
       render(state);
     }
@@ -1247,6 +1247,7 @@ async function connectPresenter(event) {
     document.body.classList.add('presenting');
     document.querySelector('footer').hidden = false;
     render();
+    presenterMusic?.prepare();
     void loadPresenterQuiz(code);
     next.focus();
   } catch (error) {
