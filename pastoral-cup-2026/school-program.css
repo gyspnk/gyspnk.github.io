@@ -240,7 +240,7 @@ body.presenting .hero { min-height: clamp(420px, 72vh, 780px); }
 .quiz-reveal .quiz-options li:not(.quiz-correct) .quiz-letter { background: #34415a; color: #e9f0f7; }
 .quiz-options .quiz-correct { outline: 3px solid var(--choice-line); outline-offset: 2px; }
 .quiz-check { color: var(--choice-line); font-size: clamp(1.1rem, 2vw, 2rem); font-weight: 850; }
-.quiz-reference { min-height: 1.5em; font-size: clamp(.85rem, 1.5vw, 1.4rem); color: var(--quiz-gold); }
+.quiz-reference { color: var(--quiz-gold); font-size: .56em; font-weight: 650; letter-spacing: 0; }
 .quiz-timer {
   position: relative;
   display: flex;
