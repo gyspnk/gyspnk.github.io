@@ -39,6 +39,11 @@ const artsTiming = [
   'Maksimal 6 menit · Transisi 30 detik',
   'Maksimal 5 menit · Transisi 1 menit'
 ];
+const artsJudges = [
+  ['Clement', 'Ellays Marreta', 'Dks Yael Huang'],
+  ['Ellin', 'Disty', 'Sasa Gunadi'],
+  ['Mulyono', 'Ellays Marreta', 'Dks Yael Huang']
+];
 const events=[
 ['06.45–07.00','Kehadiran dan persiapan','Peserta berkumpul di Aula Lantai 3 Gedung SD. Periksa kehadiran dan daftar peserta setiap cabang.'],
 ['07.00–07.30','Renungan pagi dan pengarahan','Berakar, Bertumbuh, Berbuah','Mari membuka hari dengan renungan dan doa. Siapkan diri untuk belajar, mendukung teman, dan menjadi berkat melalui talenta kita.'],
@@ -553,6 +558,8 @@ function renderSlide(slide, audience) {
   }
   const event = events[slide];
   const title = '<p class="slide-time">' + event[0] + ' WIB</p><h2>' + event[1] + '</h2>';
+  const judges = artsJudges[performanceCategories[slide]];
+  const juryPanel = judges ? '<p class="slide-note"><strong>Juri</strong> · ' + judges.join(' · ') + '</p>' : '';
   const performance = audience ? audience.performance : performanceSnapshot();
   if (performance) {
     page.innerHTML = `<div class="session-content performance-session">
@@ -562,6 +569,7 @@ function renderSlide(slide, audience) {
           <h3 id="performanceName"></h3>
         </div>
         <p class="slide-note">${[event[2], event[3]].filter(Boolean).join(' · ')}</p>
+        ${juryPanel}
       </div>
       <aside class="performance-recap" aria-labelledby="performanceRecapTitle">
         <h3 id="performanceRecapTitle">Sudah tampil</h3>
@@ -575,6 +583,7 @@ function renderSlide(slide, audience) {
   if (slide !== 2) {
     page.innerHTML = `<div class="session-content"><div class="session-copy">${title}
       ${event[2] ? '<p class="lead">' + event[2] + '</p>' : ''}${event[3] ? '<p class="slide-note">' + event[3] + '</p>' : ''}
+      ${juryPanel}
       </div><figure class="session-art"><img src="perlengkapan-panggung.webp" alt=""></figure></div>`;
     return;
   }
@@ -2031,8 +2040,10 @@ function updateJudgeSetup() {
 function setJudgeRoles() {
   const role = el('judgeRole');
   role.replaceChildren(new Option('Pilih juri', ''));
-  const names = el('judgeCategory').value === '3' ? ['Petugas Ranking 1'] : ['Juri 1', 'Juri 2', 'Juri 3'];
-  names.forEach((name, index) => role.add(new Option(name, String(index))));
+  const category = el('judgeCategory').value;
+  const names = artsJudges[category] ?? [];
+  if (category === '3') role.add(new Option('Petugas Ranking 1', '0'));
+  names.forEach((name, index) => role.add(new Option(`Juri ${index + 1} · ${name}`, String(index))));
   updateJudgeSetup();
 }
 function updateFormAccess() {
