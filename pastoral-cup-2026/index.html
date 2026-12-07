@@ -9,7 +9,7 @@
   <meta property="og:description" content="Grow in Christ, Be a Blessing! · Selasa, 8 Desember 2026">
   <meta property="og:image" content="https://gyspnk.github.io/pastoral-cup-2026/latihan-panggung.webp">
   <title>Pastoral Cup 2026 · Kelas 5–9</title>
-  <link rel="stylesheet" href="school-program.css?v=19">
+  <link rel="stylesheet" href="school-program.css?v=20">
 </head>
 <body>
 <main>
@@ -32,7 +32,18 @@
       <button id="schedule">Rundown</button>
     </div>
     <button id="full" aria-pressed="false">Layar penuh</button>
+    <div id="presenterMusic" class="presenter-music" role="group" aria-label="Musik latar" hidden>
+      <strong>Musik latar MC</strong>
+      <button id="musicPlay" type="button">Putar</button>
+      <select id="musicTrack" aria-label="Lagu latar"></select>
+      <label class="music-volume" for="musicVolume">Volume
+        <input id="musicVolume" type="range" min="0" max="100" value="18">
+        <span id="musicVolumeReadout">18%</span>
+      </label>
+      <span id="musicStatus" role="status"></span>
+    </div>
   </footer>
+<script src="presenter-music.js?v=1"></script>
 <script>
 const artsTiming = [
   'Maksimal 4 menit 30 detik · Transisi 30 detik',
@@ -74,10 +85,12 @@ const drawDrafts = new Map();
 const rosterUpdateKey = 'pastoral-cup-roster-update';
 const rekapUrl = 'https://docs.google.com/spreadsheets/d/11JQ4Gg_d6y9_a7Eg-2Z05F4cx-pfW0NTXyGq0Vu8Y_8/edit#gid=2026';
 let audienceWindow = null, audienceReady = false, lastAudienceState = '', audienceTimer, drawAnimation = null;
+let presenterMusic;
 
 function go(i, fromEnd = false) {
   if (busy || drawAction || !presenterCode) return;
   slide = Math.max(-2, Math.min(awardIntroSlide + announcedAwards.length, i));
+  if (Object.hasOwn(performanceCategories, slide)) presenterMusic?.pause('Dijeda untuk penampilan');
   quizFrame = -1;
   quizDeadline = null;
   awardRevealed = fromEnd && slide > awardIntroSlide;
@@ -106,6 +119,7 @@ function step(direction) {
   const order = data[performanceCategories[slide]]?.draw;
   const nextIndex = performanceIndex + direction;
   if (order && nextIndex >= 0 && nextIndex < order.length) {
+    presenterMusic?.pause('Dijeda untuk penampilan');
     performanceIndex = nextIndex;
     renderPerformance(performanceSnapshot());
     publishPresenter();
@@ -649,6 +663,7 @@ async function importQuizBank(file) {
 function showQuizFrame(frame) {
   const fromQuizAction = document.activeElement?.closest('.quiz-actions');
   quizFrame = frame;
+  if (quizPhase() === 'question' || quizPhase() === 'timed') presenterMusic?.pause('Dijeda untuk kuis');
   quizDeadline = quizPhase() === 'timed' ? Date.now() + quizSeconds * 1000 : null;
   render();
   if (quizPhase() === 'blank') el('quizReveal')?.focus({preventScroll: true});
@@ -1193,6 +1208,7 @@ function presenterLoginView(message = '') {
 }
 
 function expirePresenterSession() {
+  presenterMusic?.pause();
   presenterCode = '';
   if (!el('ranking-one-bank')) quizBank = [];
   quizFrame = -1;
@@ -2297,6 +2313,7 @@ if (judgingMode) {
   audienceView();
 } else if (presenterMode) {
   if (el('ranking-one-bank')) quizBank = readQuizBank(document);
+  if (typeof initPresenterMusic === 'function') presenterMusic = initPresenterMusic();
   presenterLoginView();
   initPresenterDisplay();
   const nav = document.querySelector('footer .row');
