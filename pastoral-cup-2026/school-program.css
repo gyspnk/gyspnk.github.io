@@ -312,7 +312,10 @@ body.presenting .hero { min-height: clamp(420px, 72vh, 780px); }
 .music-volume { display: flex; align-items: center; gap: 7px; }
 .music-volume input { width: clamp(4.75rem, 14vw, 8rem); padding: 0; accent-color: var(--accent); }
 .music-volume span { min-width: 3ch; font-variant-numeric: tabular-nums; }
-#musicStatus { color: var(--muted); }
+#musicStatus, .music-credits { color: var(--muted); }
+.music-credits { font-size: .82rem; }
+.music-credits summary { cursor: pointer; }
+.music-credits a { padding: 0; }
 #audienceStatus { color: var(--muted); }
 .stage-view .presenter-monitor { display: none; }
 #slidePosition { min-width: 48px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }

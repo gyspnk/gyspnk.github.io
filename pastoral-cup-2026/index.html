@@ -9,7 +9,7 @@
   <meta property="og:description" content="Grow in Christ, Be a Blessing! · Selasa, 8 Desember 2026">
   <meta property="og:image" content="https://gyspnk.github.io/pastoral-cup-2026/latihan-panggung.webp">
   <title>Pastoral Cup 2026 · Kelas 5–9</title>
-  <link rel="stylesheet" href="school-program.css?v=21">
+  <link rel="stylesheet" href="school-program.css?v=22">
 </head>
 <body>
 <main>
@@ -35,15 +35,23 @@
     <div id="presenterMusic" class="presenter-music" role="group" aria-label="Musik latar" hidden>
       <strong>Musik latar MC</strong>
       <button id="musicPlay" type="button">Putar</button>
-      <select id="musicTrack" aria-label="Lagu latar"></select>
+      <select id="musicSection" aria-label="Lompat ke bagian musik">
+        <option value="">Lompat ke bagian</option>
+        <option value="0">Cool Change</option>
+        <option value="99">Hollow Body Blues</option>
+      </select>
       <label class="music-volume" for="musicVolume">Volume
         <input id="musicVolume" type="range" min="0" max="100" value="18">
         <span id="musicVolumeReadout">18%</span>
       </label>
       <span id="musicStatus" role="status"></span>
+      <details class="music-credits">
+        <summary>Kredit musik</summary>
+        <span>Mr Smith · <a href="https://freemusicarchive.org/music/mr-smith/a-new-roar/cool-change/">Cool Change</a> &amp; <a href="https://freemusicarchive.org/music/mr-smith/a-new-roar/hollow-body-blues/">Hollow Body Blues</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · Dipadukan untuk latar MC.</span>
+      </details>
     </div>
   </footer>
-<script src="presenter-music.js?v=2"></script>
+<script src="presenter-music.js?v=3" data-audio="mc-guitar-mix.mp3"></script>
 <script>
 const artsTiming = [
   'Maksimal 4 menit 30 detik · Transisi 30 detik',
