@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" type="image/png" href="./LogoSKK.png" />
   <title>Pastoral Hub SKKKR</title>
-  <link rel="stylesheet" href="./css/style.css?v=20270101e" />
+  <link rel="stylesheet" href="./css/style.css?v=20270101f" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -1050,26 +1050,38 @@
             </div>
           </div>
 
-          <div class="audit-filter-bar">
-            <select id="audit-severity-filter">
-              <option value="all">Semua Tingkat</option>
-              <option value="critical">Kritis Saja</option>
-              <option value="warning">Peringatan Saja</option>
-              <option value="info">Info Saja</option>
-            </select>
-            <select id="audit-kind-filter">
-              <option value="all">Semua Jenis Masalah</option>
-              <option value="missing_division">Jenjang/Kelas Belum Diinput</option>
-              <option value="off_schedule">Di Luar Hari Jadwal</option>
-              <option value="master_mismatch">Ketidaksesuaian Master Data</option>
-              <option value="duplicate_name">Duplikat Nama</option>
-            </select>
-            <input type="text" id="audit-search" placeholder="Cari tanggal, jenjang/divisi, atau nama..." />
+          <div class="audit-subtabs">
+            <button type="button" class="audit-subtab active" data-audit-tab="issues">🔍 Temuan Audit</button>
+            <button type="button" class="audit-subtab" data-audit-tab="history">🕘 Riwayat Aksi &amp; Revert <span id="audit-history-tab-count" class="audit-subtab-count">0</span></button>
           </div>
 
           <div id="audit-status-bar" class="muted" style="font-size:12px;margin-bottom:10px"></div>
-          <div id="audit-ignored-bar" class="audit-ignored-bar hidden"></div>
-          <div id="audit-list" class="audit-list"></div>
+
+          <div id="audit-pane-issues">
+            <div class="audit-filter-bar">
+              <select id="audit-severity-filter">
+                <option value="all">Semua Tingkat</option>
+                <option value="critical">Kritis Saja</option>
+                <option value="warning">Peringatan Saja</option>
+                <option value="info">Info Saja</option>
+              </select>
+              <select id="audit-kind-filter">
+                <option value="all">Semua Jenis Masalah</option>
+                <option value="missing_division">Jenjang/Kelas Belum Diinput</option>
+                <option value="off_schedule">Di Luar Hari Jadwal</option>
+                <option value="master_mismatch">Ketidaksesuaian Master Data</option>
+                <option value="duplicate_name">Duplikat Nama</option>
+              </select>
+              <input type="text" id="audit-search" placeholder="Cari tanggal, jenjang/divisi, atau nama..." />
+            </div>
+
+            <div id="audit-ignored-bar" class="audit-ignored-bar hidden"></div>
+            <div id="audit-list" class="audit-list"></div>
+          </div>
+
+          <div id="audit-pane-history" class="hidden">
+            <div id="audit-history-list" class="audit-list"></div>
+          </div>
         </section>
 
       </main>
@@ -1079,7 +1091,7 @@
   <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-  <script type="module" src="./js/app.js?v=20270101e"></script>
+  <script type="module" src="./js/app.js?v=20270101f"></script>
 </body>
 </html>
 

@@ -1,4 +1,4 @@
-import { api, clearApiCache } from './api.js?v=20270101e';
+import { api, clearApiCache } from './api.js?v=20270101f';
 import { CONFIG } from './config.js';
 import { hasRole, getCurrentUser } from './auth.js';
 import { getAvailableYears, getCurrentAcademicYear, loadKaryawanData } from './data-loader.js';
@@ -53,6 +53,69 @@ function clearIgnoredUnknownsForYear(yearLabel) {
     return;
   }
   saveIgnoredUnknowns(getIgnoredUnknowns().filter(x => x.yearLabel !== yearLabel));
+}
+
+const AUDIT_HISTORY_STORAGE_KEY = 'pas_audit_action_history_v1';
+let activeAuditTab = 'issues'; // 'issues' | 'history'
+
+export function getAuditHistory() {
+  try {
+    const raw = localStorage.getItem(AUDIT_HISTORY_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveAuditHistory(list) {
+  try {
+    localStorage.setItem(AUDIT_HISTORY_STORAGE_KEY, JSON.stringify(list.slice(0, 200)));
+  } catch { /* ignore quota errors */ }
+}
+
+function recordAuditAction({ actionType, label, summary, details = [], revertPayload }) {
+  const user = getCurrentUser();
+  const entry = {
+    id: `act_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    timestamp: new Date().toISOString(),
+    actor: user?.username || 'admin',
+    actionType,
+    label,
+    summary,
+    details,
+    revertPayload,
+    revertedAt: null
+  };
+  const list = getAuditHistory();
+  list.unshift(entry);
+  saveAuditHistory(list);
+  updateHistoryTabBadge();
+  return entry;
+}
+
+function markHistoryReverted(actionId) {
+  const list = getAuditHistory();
+  const item = list.find(x => x.id === actionId);
+  if (item) {
+    item.revertedAt = new Date().toISOString();
+    saveAuditHistory(list);
+  }
+  updateHistoryTabBadge();
+}
+
+function updateHistoryTabBadge() {
+  const list = getAuditHistory();
+  const activeCnt = list.filter(x => !x.revertedAt).length;
+  const badge = document.getElementById('audit-history-tab-count');
+  if (badge) badge.textContent = String(activeCnt);
+}
+
+function formatDateTimeID(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return iso;
+  return d.toLocaleString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 function normName(str) {
@@ -660,6 +723,11 @@ export async function initAudit() {
   const exportBtn = document.getElementById('audit-export-csv');
   if (exportBtn) exportBtn.onclick = exportAuditCSV;
 
+  document.querySelectorAll('.audit-subtab').forEach(tab => {
+    tab.onclick = () => switchAuditTab(tab.dataset.auditTab);
+  });
+  updateHistoryTabBadge();
+
   await loadAudit(false);
 }
 
@@ -688,6 +756,8 @@ export async function loadAudit(forceFresh = false) {
     updateSidebarBadge(summary);
     renderIgnoredBar();
     renderAuditList();
+    renderAuditHistory();
+    updateHistoryTabBadge();
 
     if (statusEl) {
       const spanInfo = summary.minDate && summary.maxDate
@@ -804,6 +874,20 @@ async function handleAutofixMissing(issue, mode, specificGroup = null, btnEl = n
       presensiType: issue.presensiType,
       records: built.records
     });
+    recordAuditAction({
+      actionType: mode === 'nearest_prev' ? 'autofill_prev' : 'autofill_absent',
+      label: mode === 'nearest_prev' ? 'Autofill Sebelumnya' : 'Tandai Tidak Hadir',
+      summary: `${formatDateID(issue.date)} • ${issue.presensiLabel} • ${targetGroups.join(', ')} (${built.records.length} record)`,
+      details: mode === 'nearest_prev'
+        ? Object.entries(built.sourceByGroup).map(([g, d]) => `${g} disalin dari ${formatDateID(d)}`)
+        : [`${built.records.length} anggota ditandai Tidak Hadir`],
+      revertPayload: {
+        date: issue.date,
+        academicYear: yearLabel,
+        presensiType: issue.presensiType,
+        createdNames: built.records.map(r => r.employee_name)
+      }
+    });
     clearApiCache();
     await loadAudit(true);
     showAuditToast(`✅ Autofix berhasil: ${res.count || built.records.length} record disimpan untuk ${formatDateID(issue.date)} (${targetGroups.join(', ')}).`);
@@ -859,6 +943,27 @@ async function handleFixMasterSyncDivision(issue, btnEl) {
         }]
       });
     }
+    recordAuditAction({
+      actionType: 'sync_division',
+      label: 'Sinkron Divisi',
+      summary: `${formatDateID(issue.date)} • ${issue.presensiLabel} • ${diffs.length} record disinkronkan ke Master`,
+      details: diffs.slice(0, 6).map(d => `${d.name}: ${d.recordDivision} → ${d.masterDivision}`),
+      revertPayload: {
+        date: issue.date,
+        academicYear: yearLabel,
+        presensiType: issue.presensiType,
+        originalRecords: diffs.map(d => ({
+          employee_name: d.record.employee_name,
+          employee_position: d.record.employee_position || '',
+          employee_division: d.record.employee_division || '',
+          employee_status: d.record.employee_status || '',
+          status: d.record.status,
+          notes: d.record.notes || '',
+          recorded_by: d.record.recorded_by || user.username,
+          recorded_by_role: d.record.recorded_by_role || user.role
+        }))
+      }
+    });
     clearApiCache();
     await loadAudit(true);
     showAuditToast(`✅ Berhasil menyinkronkan divisi ${diffs.length} record ke Master Data (${formatDateID(issue.date)}).`);
@@ -900,6 +1005,8 @@ async function handleFixMasterAddUnknown(issue, btnEl) {
   try {
     let added = 0;
     let reactivated = 0;
+    const addedItems = [];
+    const reactivatedItems = [];
     if (issue.isSiswa) {
       const existingAll = await api.getKFStudents({ academicYear: yearObj.label }).catch(() => []);
       const existingByNorm = new Map((existingAll || []).map(s => [normName(s.name), s]));
@@ -907,6 +1014,7 @@ async function handleFixMasterAddUnknown(issue, btnEl) {
         const ex = existingByNorm.get(normName(u.name));
         if (ex) {
           await api.updateKFStudent(ex.id, { toggleActive: true });
+          reactivatedItems.push({ id: ex.id, name: ex.name, isSiswa: true });
           reactivated++;
         } else {
           await api.addKFStudent({
@@ -917,6 +1025,7 @@ async function handleFixMasterAddUnknown(issue, btnEl) {
             religion: '',
             academicYearId: yearObj.id
           });
+          addedItems.push({ name: u.name, division: u.division || '', isSiswa: true });
           added++;
         }
       }
@@ -927,12 +1036,22 @@ async function handleFixMasterAddUnknown(issue, btnEl) {
         const ex = existingByNorm.get(normName(u.name));
         if (ex) {
           const pa = { ...(ex._presensi_active || {}), [issue.presensiType]: true };
+          const prevPa = { ...(ex._presensi_active || {}) };
           await api.updateEmployee(ex.id, {
             name: ex.name,
             position: ex.position || u.position || '',
             division: ex.division || u.division || '',
             employmentStatus: ex.employment_status || u.employmentStatus || '',
             presensiActive: pa
+          });
+          reactivatedItems.push({
+            id: ex.id,
+            name: ex.name,
+            position: ex.position || '',
+            division: ex.division || '',
+            employmentStatus: ex.employment_status || '',
+            prevPresensiActive: prevPa,
+            isSiswa: false
           });
           reactivated++;
         } else {
@@ -943,10 +1062,27 @@ async function handleFixMasterAddUnknown(issue, btnEl) {
             employmentStatus: u.employmentStatus || '',
             academicYearId: yearObj.id
           });
+          addedItems.push({ name: u.name, division: u.division || '', isSiswa: false });
           added++;
         }
       }
     }
+    recordAuditAction({
+      actionType: 'add_master',
+      label: 'Perbaiki Master Data',
+      summary: `${yearObj.label} • ${issue.presensiLabel} • ${added} ditambah, ${reactivated} diaktifkan`,
+      details: [
+        ...addedItems.map(x => `Ditambahkan: ${x.name} (${x.division || 'Tanpa Divisi'})`),
+        ...reactivatedItems.map(x => `Diaktifkan kembali: ${x.name}`)
+      ],
+      revertPayload: {
+        yearLabel: yearObj.label,
+        presensiType: issue.presensiType,
+        isSiswa: issue.isSiswa,
+        addedItems,
+        reactivatedItems
+      }
+    });
     clearApiCache();
     await loadAudit(true);
     showAuditToast(`✅ Master Data diperbarui: ${added} ditambahkan, ${reactivated} diaktifkan kembali.`);
@@ -985,7 +1121,17 @@ function renderIgnoredBar() {
   `;
   bar.querySelectorAll('.audit-unignore-btn').forEach(btn => {
     btn.onclick = async () => {
+      const target = getIgnoredUnknowns().find(x => x.key === btn.dataset.key);
       removeIgnoredUnknown(btn.dataset.key);
+      if (target) {
+        recordAuditAction({
+          actionType: 'unignore_unknown',
+          label: 'Pulihkan Abaikan',
+          summary: `${target.yearLabel} • ${target.presensiLabel || target.presensiType} • ${target.name}`,
+          details: [`Dipulihkan ke audit: ${target.name}`],
+          revertPayload: { restoredEntries: [target] }
+        });
+      }
       await loadAudit(false);
     };
   });
@@ -1014,14 +1160,22 @@ async function handleIgnoreUnknowns(issue, specificName = null) {
     : [...uniqueMap.values()];
   if (!targets.length) return;
 
-  addIgnoredUnknowns(targets.map(u => ({
+  const newEntries = targets.map(u => ({
     key: makeIgnoreKey(yearLabel, issue.presensiType, u.name),
     yearLabel,
     presensiType: issue.presensiType,
     presensiLabel: issue.presensiLabel,
     name: u.name,
     ignoredAt: new Date().toISOString()
-  })));
+  }));
+  addIgnoredUnknowns(newEntries);
+  recordAuditAction({
+    actionType: 'ignore_unknown',
+    label: 'Abaikan Master Data',
+    summary: `${yearLabel} • ${issue.presensiLabel} • ${targets.map(t => t.name).join(', ')}`,
+    details: targets.map(t => `Diabaikan: ${t.name}`),
+    revertPayload: { keys: newEntries.map(e => e.key), entries: newEntries }
+  });
 
   await loadAudit(false);
   showAuditToast(`🙈 ${targets.length} nama diabaikan dari peringatan Master Data (${targets.map(t => t.name).slice(0, 3).join(', ')}${targets.length > 3 ? ` +${targets.length - 3}` : ''}). Bisa dipulihkan kapan saja.`);
@@ -1208,4 +1362,171 @@ function exportAuditCSV() {
   a.download = `Data-Audit-Pastoral-Hub-${fmtLocalDate(new Date())}.csv`;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+
+function switchAuditTab(tabName) {
+  activeAuditTab = tabName === 'history' ? 'history' : 'issues';
+  document.querySelectorAll('.audit-subtab').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.auditTab === activeAuditTab);
+  });
+  const issuesPane = document.getElementById('audit-pane-issues');
+  const historyPane = document.getElementById('audit-pane-history');
+  if (issuesPane) issuesPane.classList.toggle('hidden', activeAuditTab !== 'issues');
+  if (historyPane) historyPane.classList.toggle('hidden', activeAuditTab !== 'history');
+  if (activeAuditTab === 'history') renderAuditHistory();
+}
+
+async function handleRevertAction(actionId, btnEl) {
+  const entry = getAuditHistory().find(x => x.id === actionId);
+  if (!entry || entry.revertedAt) return;
+
+  const ok = confirm(
+    `Konfirmasi Revert Aksi Data Audit\n\nAksi: ${entry.label}\nRingkasan: ${entry.summary}\n\nPerubahan dari aksi ini akan dikembalikan ke kondisi sebelumnya. Lanjutkan?`
+  );
+  if (!ok) return;
+
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Merevert...'; }
+  if (window.showLoading) window.showLoading();
+
+  try {
+    const p = entry.revertPayload || {};
+    if (entry.actionType === 'autofill_prev' || entry.actionType === 'autofill_absent') {
+      for (const empName of (p.createdNames || [])) {
+        await api.deleteAttendance({
+          date: p.date,
+          academicYear: p.academicYear,
+          presensiType: p.presensiType,
+          employeeName: empName
+        });
+      }
+    } else if (entry.actionType === 'sync_division') {
+      for (const orig of (p.originalRecords || [])) {
+        await api.deleteAttendance({
+          date: p.date,
+          academicYear: p.academicYear,
+          presensiType: p.presensiType,
+          employeeName: orig.employee_name
+        });
+        await api.saveAttendance({
+          date: p.date,
+          academicYear: p.academicYear,
+          recordedBy: orig.recorded_by || 'admin',
+          recordedByRole: orig.recorded_by_role || 'admin',
+          presensiType: p.presensiType,
+          records: [{
+            employee_name: orig.employee_name,
+            employee_position: orig.employee_position || '',
+            employee_division: orig.employee_division || '',
+            employee_status: orig.employee_status || '',
+            status: orig.status,
+            notes: orig.notes || ''
+          }]
+        });
+      }
+    } else if (entry.actionType === 'add_master') {
+      // Revert reactivated items
+      for (const item of (p.reactivatedItems || [])) {
+        if (item.isSiswa) {
+          await api.updateKFStudent(item.id, { toggleActive: false });
+        } else {
+          await api.updateEmployee(item.id, {
+            name: item.name,
+            position: item.position || '',
+            division: item.division || '',
+            employmentStatus: item.employmentStatus || '',
+            presensiActive: item.prevPresensiActive || { [p.presensiType]: false }
+          });
+        }
+      }
+      // Revert newly added master items
+      if ((p.addedItems || []).length > 0) {
+        if (p.isSiswa) {
+          const allS = await api.getKFStudents({ academicYear: p.yearLabel }).catch(() => []);
+          const byNorm = new Map((allS || []).map(x => [normName(x.name), x]));
+          for (const added of p.addedItems) {
+            const found = byNorm.get(normName(added.name));
+            if (found) await api.deleteKFStudent(found.id);
+          }
+        } else {
+          const allE = await api.getEmployees({ academicYear: p.yearLabel }).catch(() => []);
+          const byNorm = new Map((allE || []).map(x => [normName(x.name), x]));
+          for (const added of p.addedItems) {
+            const found = byNorm.get(normName(added.name));
+            if (found) await api.deleteEmployee(found.id);
+          }
+        }
+      }
+    } else if (entry.actionType === 'ignore_unknown') {
+      for (const k of (p.keys || [])) removeIgnoredUnknown(k);
+    } else if (entry.actionType === 'unignore_unknown') {
+      if (Array.isArray(p.restoredEntries) && p.restoredEntries.length > 0) {
+        addIgnoredUnknowns(p.restoredEntries);
+      }
+    }
+
+    markHistoryReverted(entry.id);
+    clearApiCache();
+    await loadAudit(true);
+    showAuditToast(`↩️ Berhasil revert aksi "${entry.label}" (${entry.summary}).`);
+  } catch (err) {
+    showAuditToast(`❌ Gagal revert: ${err.message}`, true);
+    if (btnEl) { btnEl.disabled = false; btnEl.textContent = '↩️ Revert'; }
+  } finally {
+    if (window.hideLoading) window.hideLoading();
+  }
+}
+
+function renderAuditHistory() {
+  const container = document.getElementById('audit-history-list');
+  if (!container) return;
+  const list = getAuditHistory();
+
+  if (!list.length) {
+    container.innerHTML = '<div class="audit-empty">Belum ada riwayat aksi dari Data Audit. Setiap aksi autofix, sinkronisasi master, atau abaikan akan otomatis tercatat di sini dan dapat direvert.</div>';
+    return;
+  }
+
+  const hasReverted = list.some(x => x.revertedAt);
+  const toolbar = hasReverted
+    ? `<div style="display:flex;justify-content:flex-end;margin-bottom:10px"><button type="button" id="audit-prune-reverted" class="btn btn-text btn-sm">Bersihkan yang Sudah Direvert</button></div>`
+    : '';
+
+  container.innerHTML = toolbar + list.map(entry => {
+    const isReverted = !!entry.revertedAt;
+    const detailsHtml = (entry.details && entry.details.length)
+      ? `<ul class="audit-detail-list">${entry.details.map(d => `<li>${escapeHtml(d)}</li>`).join('')}</ul>`
+      : '';
+    const statusOrBtn = isReverted
+      ? `<span class="audit-reverted-pill">✓ Direvert pada ${escapeHtml(formatDateTimeID(entry.revertedAt))}</span>`
+      : `<button type="button" class="btn btn-secondary btn-sm audit-revert-btn" data-action-id="${escapeHtml(entry.id)}">↩️ Revert</button>`;
+
+    return `
+      <div class="audit-card ${isReverted ? 'audit-history-reverted' : 'audit-sev-info'}">
+        <div class="audit-card-top">
+          <div class="audit-card-meta">
+            <span class="audit-badge ${isReverted ? 'audit-badge-reverted' : 'audit-badge-info'}">${escapeHtml(entry.label)}</span>
+            <span class="audit-date-tag">${escapeHtml(formatDateTimeID(entry.timestamp))}</span>
+            <span class="audit-type-tag">oleh ${escapeHtml(entry.actor)}</span>
+          </div>
+          ${statusOrBtn}
+        </div>
+        <div class="audit-card-title">${escapeHtml(entry.summary)}</div>
+        ${detailsHtml}
+      </div>
+    `;
+  }).join('');
+
+  container.querySelectorAll('.audit-revert-btn').forEach(btn => {
+    btn.onclick = () => handleRevertAction(btn.dataset.actionId, btn);
+  });
+
+  const pruneBtn = container.querySelector('#audit-prune-reverted');
+  if (pruneBtn) {
+    pruneBtn.onclick = () => {
+      saveAuditHistory(getAuditHistory().filter(x => !x.revertedAt));
+      renderAuditHistory();
+      updateHistoryTabBadge();
+    };
+  }
 }

@@ -2110,3 +2110,55 @@ tbody tr:hover { background: #f8fafc; }
   background: #fff;
   color: var(--text);
 }
+
+.audit-subtabs {
+  display: flex;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+}
+.audit-subtab {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.audit-subtab.active {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+}
+.audit-subtab-count {
+  background: rgba(100,116,139,0.18);
+  color: inherit;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+}
+.audit-subtab.active .audit-subtab-count {
+  background: rgba(255,255,255,0.25);
+}
+.audit-history-reverted {
+  opacity: 0.72;
+  border-left-color: #94a3b8;
+}
+.audit-badge-reverted {
+  background: #e2e8f0;
+  color: #475569;
+}
+.audit-reverted-pill {
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+  background: #f1f5f9;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
