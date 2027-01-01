@@ -1,4 +1,4 @@
-import { api, clearApiCache } from './api.js?v=20270101l';
+import { api, clearApiCache } from './api.js?v=20270101m';
 import { CONFIG } from './config.js';
 import { hasRole, getCurrentUser } from './auth.js';
 import { getAvailableYears, getCurrentAcademicYear, loadKaryawanData } from './data-loader.js';
@@ -1003,40 +1003,71 @@ async function handleAutofixMissing(issue, mode, specificGroup = null, btnEl = n
   }
 }
 
-async function handleFixMasterSyncDivision(issue, btnEl, singleName = null) {
+async function handleFixMasterSyncDivision(issue, btnEl, singleName = null, batchAllDates = false) {
   const user = getCurrentUser();
   const yearLabel = document.getElementById('audit-year')?.value || auditCurrentYearObj?.label || '';
   const allDiffs = issue.divisionDiffRecords || [];
-  const diffs = singleName
-    ? allDiffs.filter(d => normName(d.name) === normName(singleName))
-    : allDiffs;
+  let diffs = [];
+
+  if (singleName && batchAllDates) {
+    const baseDiff = allDiffs.find(d => normName(d.name) === normName(singleName));
+    if (!baseDiff) return;
+    // Fetch full academic year records for this presensiType so batch covers ALL dates
+    let allTypeRecs = auditRecordsCache.filter(r => (r.presensi_type || 'renungan_harian') === issue.presensiType);
+    try {
+      const fresh = await api.getAttendance({ academicYear: yearLabel, presensiType: issue.presensiType, _noCache: true });
+      if (Array.isArray(fresh) && fresh.length > 0) allTypeRecs = fresh;
+    } catch { /* fallback to cache */ }
+
+    const targetNorm = normName(singleName);
+    const masterDivLower = baseDiff.masterDivision.toLowerCase();
+    diffs = allTypeRecs
+      .filter(r => normName(r.employee_name) === targetNorm && normGroup(r.employee_division).toLowerCase() !== masterDivLower)
+      .map(r => ({
+        record: r,
+        date: String(r.attendance_date || '').slice(0, 10),
+        name: r.employee_name,
+        recordDivision: normGroup(r.employee_division) || '(kosong)',
+        masterDivision: baseDiff.masterDivision,
+        masterMember: baseDiff.masterMember
+      }))
+      .filter(d => d.date);
+  } else {
+    diffs = (singleName
+      ? allDiffs.filter(d => normName(d.name) === normName(singleName))
+      : allDiffs
+    ).map(d => ({ ...d, date: issue.date }));
+  }
+
   if (!user || !yearLabel || !diffs.length) return;
 
-  const targetDesc = singleName
-    ? `${diffs[0].name} (${diffs[0].recordDivision} → ${diffs[0].masterDivision})`
-    : `${diffs.length} record presensi`;
+  const targetDesc = (singleName && batchAllDates)
+    ? `${diffs[0].name} (→ ${diffs[0].masterDivision}) secara BATCH pada ${diffs.length} tanggal`
+    : singleName
+      ? `${diffs[0].name} (${diffs[0].recordDivision} → ${diffs[0].masterDivision}) pada ${formatDateID(issue.date)}`
+      : `${diffs.length} record presensi pada ${formatDateID(issue.date)}`;
 
   const ok = confirm(
-    `Migrasikan divisi ${targetDesc} pada ${formatDateID(issue.date)} agar mengikuti Master Data saat ini?\n\nStatus kehadiran & catatan tetap dipertahankan 100%.`
+    `Migrasikan divisi ${targetDesc} agar mengikuti Master Data saat ini?\n\nStatus kehadiran & catatan di setiap tanggal tetap dipertahankan 100%.`
   );
   if (!ok) return;
 
-  if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Menyinkronkan...'; }
+  const origText = btnEl ? btnEl.textContent : '';
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Memigrasikan...'; }
   if (window.showLoading) window.showLoading();
 
   try {
-    // Re-insert each mismatched record with master's division/position/status while preserving attendance status & notes
     for (const d of diffs) {
       const orig = d.record;
       const m = d.masterMember;
       await api.deleteAttendance({
-        date: issue.date,
+        date: d.date,
         academicYear: yearLabel,
         presensiType: issue.presensiType,
         employeeName: orig.employee_name
       });
       await api.saveAttendance({
-        date: issue.date,
+        date: d.date,
         academicYear: yearLabel,
         recordedBy: orig.recorded_by || user.username,
         recordedByRole: orig.recorded_by_role || user.role,
@@ -1053,16 +1084,19 @@ async function handleFixMasterSyncDivision(issue, btnEl, singleName = null) {
     }
     recordAuditAction({
       actionType: 'sync_division',
-      label: singleName ? 'Migrasi Divisi' : 'Sinkron Divisi',
-      summary: singleName
-        ? `${formatDateID(issue.date)} • ${issue.presensiLabel} • ${diffs[0].name}: ${diffs[0].recordDivision} → ${diffs[0].masterDivision}`
-        : `${formatDateID(issue.date)} • ${issue.presensiLabel} • ${diffs.length} record disinkronkan ke Master`,
-      details: diffs.slice(0, 6).map(d => `${d.name}: ${d.recordDivision} → ${d.masterDivision}`),
+      label: (singleName && batchAllDates) ? 'Batch Migrasi Divisi' : (singleName ? 'Migrasi Divisi' : 'Sinkron Divisi'),
+      summary: (singleName && batchAllDates)
+        ? `${issue.presensiLabel} • ${diffs[0].name} → ${diffs[0].masterDivision} (${diffs.length} tanggal batch)`
+        : singleName
+          ? `${formatDateID(issue.date)} • ${issue.presensiLabel} • ${diffs[0].name}: ${diffs[0].recordDivision} → ${diffs[0].masterDivision}`
+          : `${formatDateID(issue.date)} • ${issue.presensiLabel} • ${diffs.length} record disinkronkan ke Master`,
+      details: diffs.slice(0, 6).map(d => `${formatDateID(d.date)} — ${d.name}: ${d.recordDivision} → ${d.masterDivision}`).concat(diffs.length > 6 ? [`+${diffs.length - 6} tanggal lainnya`] : []),
       revertPayload: {
         date: issue.date,
         academicYear: yearLabel,
         presensiType: issue.presensiType,
         originalRecords: diffs.map(d => ({
+          attendance_date: d.date,
           employee_name: d.record.employee_name,
           employee_position: d.record.employee_position || '',
           employee_division: d.record.employee_division || '',
@@ -1076,10 +1110,11 @@ async function handleFixMasterSyncDivision(issue, btnEl, singleName = null) {
     });
     clearApiCache();
     await loadAudit(true);
-    showAuditToast(`✅ Berhasil menyinkronkan divisi ${diffs.length} record ke Master Data (${formatDateID(issue.date)}).`);
+    showAuditToast(`✅ Berhasil memigrasikan divisi ${targetDesc}.`);
   } catch (err) {
-    showAuditToast(`❌ Gagal sinkronisasi divisi: ${err.message}`, true);
-    if (btnEl) { btnEl.disabled = false; btnEl.textContent = '🔄 Sinkronkan Divisi ke Master'; }
+    showAuditToast(`❌ Gagal migrasi divisi: ${err.message}`, true);
+    alert(`Gagal migrasi divisi: ${err.message}`);
+    if (btnEl) { btnEl.disabled = false; btnEl.textContent = origText; }
   } finally {
     if (window.hideLoading) window.hideLoading();
   }
@@ -1478,12 +1513,22 @@ function renderAuditList() {
           liParts.push(`
             <li class="audit-div-diff-row">
               <span><strong>${escapeHtml(d.name)}</strong> (record: <code>${escapeHtml(d.recordDivision)}</code> → master: <code>${escapeHtml(d.masterDivision)}</code>)</span>
-              <button type="button" class="btn btn-primary btn-xs audit-migrate-one-btn"
-                data-issue-id="${escapeHtml(item.id)}"
-                data-emp-name="${escapeHtml(d.name)}"
-                title="Migrasikan divisi ${escapeHtml(d.name)} ke ${escapeHtml(d.masterDivision)} mengikuti Master Data">
-                🔄 Migrasikan ke ${escapeHtml(d.masterDivision)}
-              </button>
+              <span class="audit-migrate-btns">
+                <button type="button" class="btn btn-primary btn-xs audit-migrate-one-btn"
+                  data-issue-id="${escapeHtml(item.id)}"
+                  data-emp-name="${escapeHtml(d.name)}"
+                  data-batch="0"
+                  title="Migrasikan divisi ${escapeHtml(d.name)} ke ${escapeHtml(d.masterDivision)} hanya pada tanggal ini">
+                  🔄 Ke ${escapeHtml(d.masterDivision)} (Tgl Ini)
+                </button>
+                <button type="button" class="btn btn-secondary btn-xs audit-migrate-one-btn"
+                  data-issue-id="${escapeHtml(item.id)}"
+                  data-emp-name="${escapeHtml(d.name)}"
+                  data-batch="1"
+                  title="Batch migrasikan semua tanggal untuk ${escapeHtml(d.name)} ke ${escapeHtml(d.masterDivision)}">
+                  ⚡ Batch Semua Tgl
+                </button>
+              </span>
             </li>
           `);
         });
@@ -1591,7 +1636,7 @@ function renderAuditList() {
   listEl.querySelectorAll('.audit-migrate-one-btn').forEach(btn => {
     btn.onclick = () => {
       const issue = issueById.get(btn.dataset.issueId);
-      if (issue) handleFixMasterSyncDivision(issue, btn, btn.dataset.empName);
+      if (issue) handleFixMasterSyncDivision(issue, btn, btn.dataset.empName, btn.dataset.batch === '1');
     };
   });
 
@@ -1712,14 +1757,15 @@ async function handleRevertAction(actionId, btnEl) {
       }
     } else if (entry.actionType === 'sync_division') {
       for (const orig of (p.originalRecords || [])) {
+        const recDate = orig.attendance_date || p.date;
         await api.deleteAttendance({
-          date: p.date,
+          date: recDate,
           academicYear: p.academicYear,
           presensiType: p.presensiType,
           employeeName: orig.employee_name
         });
         await api.saveAttendance({
-          date: p.date,
+          date: recDate,
           academicYear: p.academicYear,
           recordedBy: orig.recorded_by || 'admin',
           recordedByRole: orig.recorded_by_role || 'admin',
