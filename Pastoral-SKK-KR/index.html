@@ -1,0 +1,1106 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/png" href="./LogoSKK.png" />
+  <title>Pastoral Hub SKKKR</title>
+  <link rel="stylesheet" href="./css/style.css?v=20270101l" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div id="app">
+    <!-- Login View -->
+    <div id="login-view" class="login-container">
+      <div class="login-card">
+        <div class="login-logo">
+          <img src="./LogoSKK.png" alt="Logo SKK" width="140" height="140" />
+        </div>
+        <h1>Pastoral Hub SKKKR</h1>
+        <p class="login-subtitle">Sekolah Kristen Kanaan Kubu Raya</p>
+        <p class="login-subtitle">Renungan Harian & Ibadah Mingguan</p>
+        <form id="login-form" class="login-form">
+          <div class="form-group">
+            <label for="login-username">Username</label>
+            <input type="text" id="login-username" required autocomplete="username" placeholder="Masukkan username" />
+          </div>
+          <div class="form-group">
+            <label for="login-password">Password</label>
+            <input type="password" id="login-password" required autocomplete="current-password" placeholder="Masukkan password" />
+          </div>
+          <div id="login-error" class="error-msg hidden"></div>
+          <button type="submit" class="btn btn-primary btn-block">Login</button>
+        </form>
+        <div id="demo-setup" class="demo-setup hidden">
+          <p class="demo-hint">Demo Mode — belum ada akun. Buat akun admin pertama:</p>
+          <form id="setup-form" class="login-form">
+            <input type="text" id="setup-username" placeholder="Username admin" required />
+            <input type="text" id="setup-fullname" placeholder="Nama lengkap" required />
+            <input type="password" id="setup-password" placeholder="Password" required />
+            <button type="submit" class="btn btn-secondary btn-block">Buat Akun Admin</button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main App -->
+    <div id="main-app" class="main-app hidden">
+      <nav class="sidebar">
+        <div class="sidebar-header">
+          <img src="./LogoSKK.png" alt="SKK" width="42" height="42" style="border-radius:6px" />
+          <span>Pastoral Hub SKKKR</span>
+        </div>
+        <ul class="sidebar-menu">
+          <li><a href="#dashboard" data-view="dashboard" class="nav-link active">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+            Dashboard
+          </a></li>
+          <li><a href="#presensi" data-view="presensi" class="nav-link">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            Presensi
+          </a></li>
+          <li><a href="#history" data-view="history" class="nav-link">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v5h5"/><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"/><path d="M12 7v5l4 2"/></svg>
+            Lihat Presensi
+          </a></li>
+          <li><a href="#export" data-view="export" class="nav-link">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Export Laporan
+          </a></li>
+<li><a href="#calendar" data-view="calendar" class="nav-link" id="calendar-nav">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            Kalender Pastoral
+          </a></li>
+<li><a href="#telegram-bot" data-view="telegram-bot" class="nav-link" id="bot-nav">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="13" y2="13"/></svg>
+            Telegram Bot
+          </a></li>
+<li style="display:none"><a href="#audit" data-view="audit" class="nav-link" id="audit-nav">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+            <span>Data Audit</span>
+            <span id="audit-nav-badge" class="audit-nav-badge hidden">0</span>
+          </a></li>
+<li><a href="#admin" data-view="admin" class="nav-link" id="admin-nav">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            Manajemen User
+          </a></li>
+        </ul>
+        <div class="sidebar-footer">
+          <div class="user-info">
+            <span id="user-display-name">—</span>
+            <span id="user-display-role" class="user-role">—</span>
+          </div>
+          <button id="logout-btn" class="btn btn-text">Logout</button>
+        </div>
+      </nav>
+
+      <main class="content">
+        <div id="loading-bar" class="loading-bar hidden"></div>
+        <div class="mobile-topbar">
+          <button id="mobile-menu-btn" class="mobile-menu-btn" title="Menu">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <div class="mobile-topbar-brand">
+            <img src="./LogoSKK.png" alt="SKK" width="28" height="28" style="border-radius:4px" />
+            <span>Pastoral Hub</span>
+          </div>
+        </div>
+        <div id="sidebar-overlay" class="sidebar-overlay hidden"></div>
+        <div id="demo-banner" class="demo-banner hidden">
+          <strong>Demo Mode:</strong> Backend belum dikonfigurasi. Data disimpan di browser (localStorage). Set API_BASE_URL di <code>js/config.js</code> untuk mengaktifkan database TiDB.
+        </div>
+
+        <!-- Dashboard View -->
+        <section id="view-dashboard" class="view hidden">
+          <div class="page-header">
+            <h2>Dashboard</h2>
+            <div class="date-filter">
+              <label>Kategori: <select id="dash-presensi-type"></select></label>
+              <label>Dari: <input type="date" id="dash-start-date" /></label>
+              <label>Sampai: <input type="date" id="dash-end-date" /></label>
+              <select id="dash-academic-year"></select>
+              <button id="dash-refresh" class="btn btn-secondary btn-sm">Refresh</button>
+            </div>
+          </div>
+          <div class="stats-grid" id="stats-cards">
+            <div class="stat-card stat-hadir"><div class="stat-value" id="stat-hadir">0</div><div class="stat-label">Hadir On Time</div><div class="stat-avg" id="stat-hadir-avg"></div></div>
+            <div class="stat-card stat-terlambat"><div class="stat-value" id="stat-terlambat">0</div><div class="stat-label">Hadir Terlambat</div><div class="stat-avg" id="stat-terlambat-avg"></div></div>
+            <div class="stat-card stat-izin"><div class="stat-value" id="stat-izin">0</div><div class="stat-label">Izin</div><div class="stat-avg" id="stat-izin-avg"></div></div>
+            <div class="stat-card stat-sakit"><div class="stat-value" id="stat-sakit">0</div><div class="stat-label">Sakit</div><div class="stat-avg" id="stat-sakit-avg"></div></div>
+            <div class="stat-card stat-tk"><div class="stat-value" id="stat-tk">0</div><div class="stat-label">Tidak Hadir</div><div class="stat-avg" id="stat-tk-avg"></div></div>
+            <div class="stat-card stat-total"><div class="stat-value" id="stat-total">0</div><div class="stat-label">Total Record</div><div class="stat-avg" id="stat-total-avg"></div></div>
+          </div>
+          <div class="chart-grid">
+            <div class="chart-card">
+              <h3>Distribusi Kehadiran</h3>
+              <canvas id="chart-distribution"></canvas>
+            </div>
+            <div class="chart-card">
+              <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px">
+                <h3 style="margin:0">Tren Kehadiran Harian</h3>
+                <div id="trend-toggles" class="chart-toggles"></div>
+              </div>
+              <canvas id="chart-trend" style="min-height:260px"></canvas>
+            </div>
+          </div>
+          <div class="chart-card" style="margin-top: 20px">
+            <h3>Persentase Kehadiran per Divisi</h3>
+            <canvas id="chart-division"></canvas>
+          </div>
+          <div class="chart-card" style="margin-top: 20px">
+            <h3>Jumlah Kehadiran per Divisi</h3>
+            <canvas id="chart-division-count"></canvas>
+          </div>
+        </section>
+
+        <!-- Presensi View -->
+        <section id="view-presensi" class="view hidden">
+          <div class="page-header">
+            <h2>Presensi Renungan Harian</h2>
+          </div>
+          <div class="presensi-controls">
+            <div class="form-group">
+              <label for="presensi-type">Kategori</label>
+              <select id="presensi-type">
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="presensi-date">Tanggal</label>
+              <input type="date" id="presensi-date" required />
+            </div>
+            <div class="form-group">
+              <label for="presensi-year">Tahun Ajaran</label>
+              <select id="presensi-year"></select>
+            </div>
+            <div class="form-group">
+              <label for="presensi-division-filter">Divisi</label>
+              <select id="presensi-division-filter"><option value="all">Semua Divisi</option></select>
+            </div>
+            <div class="form-group">
+              <label for="presensi-search">Cari</label>
+              <input type="text" id="presensi-search" placeholder="Cari nama..." />
+            </div>
+            <div class="presensi-actions">
+              <button id="presensi-save" class="btn btn-primary">Simpan</button>
+              <button id="presensi-delete" class="btn btn-danger hidden" title="Hapus seluruh presensi untuk tanggal ini">🗑 Hapus Presensi</button>
+            </div>
+          </div>
+          <div id="presensi-status-msg" class="info-msg hidden"></div>
+          <div class="presensi-toolbar">
+            <span class="quick-label">Tandai Semua:</span>
+            <button class="btn btn-sm btn-success" data-bulk="hadir">Hadir</button>
+            <button class="btn btn-sm btn-warn" data-bulk="terlambat">Terlambat</button>
+            <button class="btn btn-sm btn-info" data-bulk="izin">Izin</button>
+            <button class="btn btn-sm btn-purple" data-bulk="sakit">Sakit</button>
+            <button class="btn btn-sm btn-danger" data-bulk="tidak_hadir_tk">Tidak Hadir</button>
+          </div>
+          <div class="table-wrapper">
+            <table id="presensi-table">
+              <thead>
+                <tr id="presensi-table-header">
+                  <th>No</th>
+                  <th>Nama</th>
+                  <th>Jabatan</th>
+                  <th>Divisi</th>
+                  <th>Status</th>
+                  <th>Keterangan</th>
+                </tr>
+              </thead>
+              <tbody id="presensi-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- History View -->
+        <section id="view-history" class="view hidden">
+          <div class="page-header">
+            <div style="display:flex;align-items:center;gap:8px">
+              <h2 style="margin:0">Lihat Presensi</h2>
+              <span class="history-view-toggle" style="display:flex;gap:4px">
+                <button id="hist-view-table" class="btn btn-sm btn-secondary">📋 Tabel</button>
+                <button id="hist-view-list" class="btn btn-sm btn-primary">👥 Daftar</button>
+              </span>
+            </div>
+          </div>
+          <div class="history-controls">
+            <div class="form-group">
+              <label for="history-type">Kategori</label>
+              <select id="history-type">
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Mode</label>
+              <div class="radio-group">
+                <label class="radio-label"><input type="radio" name="history-mode" value="range" /> Rentang</label>
+                <label class="radio-label"><input type="radio" name="history-mode" value="single" checked /> 1 Hari</label>
+              </div>
+            </div>
+            <div class="form-group" id="history-range-group">
+              <label for="history-start">Dari</label>
+              <input type="date" id="history-start" />
+            </div>
+            <div class="form-group" id="history-range-group-end">
+              <label for="history-end">Sampai</label>
+              <input type="date" id="history-end" />
+            </div>
+            <div class="form-group hidden" id="history-single-date-group">
+              <label for="history-single-date">Tanggal</label>
+              <input type="date" id="history-single-date" />
+            </div>
+            <div class="form-group">
+              <label for="history-year">Thn Ajaran</label>
+              <select id="history-year"></select>
+            </div>
+            <div class="form-group">
+              <label id="history-employee-label">Karyawan</label>
+              <div id="history-employee-ms"></div>
+            </div>
+            <button id="history-load" class="btn btn-secondary hidden" title="Data dimuat otomatis">Muat</button>
+            <button id="history-export" class="btn btn-primary">Export</button>
+          </div>
+          <div id="history-status-msg" class="info-msg hidden"></div>
+          <div class="history-toolbar">
+            <div class="form-group" style="min-width:200px;flex:1">
+              <label for="history-search">Cari dalam hasil</label>
+              <input type="text" id="history-search" placeholder="Cari nama/keterangan..." />
+            </div>
+            <div class="form-group">
+              <label for="history-per-page">Per Halaman</label>
+              <select id="history-per-page">
+                <option value="10" selected>10</option>
+                <option value="25">25</option>
+                <option value="50">50</option>
+                <option value="100">100</option>
+                <option value="9999">Semua</option>
+              </select>
+            </div>
+            <span id="history-status" class="muted" style="align-self:end;padding-bottom:8px"></span>
+          </div>
+          <div class="chart-card" style="margin-bottom:16px">
+            <h3>Grafik Kehadiran</h3>
+            <canvas id="history-chart"></canvas>
+          </div>
+          <div id="history-list-view" class="hidden"></div>
+          <div class="table-wrapper">
+            <table id="history-table">
+              <thead>
+                <tr id="history-table-header">
+                  <th>No</th>
+                  <th>Tanggal</th>
+                  <th>Nama</th>
+                  <th>Jabatan</th>
+                  <th>Divisi</th>
+                  <th>Status</th>
+                  <th>Keterangan</th>
+                  <th>Tipe</th>
+                  <th>Diisi Oleh (Nama / Username / Role)</th>
+                </tr>
+              </thead>
+              <tbody id="history-tbody"></tbody>
+            </table>
+          </div>
+          <div id="history-pagination" class="pagination-controls"></div>
+        </section>
+        <section id="view-export" class="view hidden">
+          <div class="page-header">
+            <h2>Export Laporan</h2>
+          </div>
+          <div class="export-card">
+            <div class="export-form">
+              <div class="form-group">
+                <label for="export-type">Kategori</label>
+                <select id="export-type">
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="export-start">Dari</label>
+                <input type="date" id="export-start" required />
+              </div>
+              <div class="form-group">
+                <label for="export-end">Sampai</label>
+                <input type="date" id="export-end" required />
+              </div>
+              <div class="form-group">
+                <label for="export-year">Thn Ajaran</label>
+                <select id="export-year"></select>
+              </div>
+              <div class="form-group" id="export-class-group">
+                <label id="export-class-label">Jenjang</label>
+                <div id="export-class-ms"></div>
+              </div>
+              <div class="form-group">
+                <label for="export-format">Format</label>
+                <select id="export-format">
+                  <option value="xlsx">Excel (.xlsx)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Status dalam Grafik Tren</label>
+                <div id="export-trend-toggles" class="chart-toggles"></div>
+              </div>
+              <button id="export-btn" class="btn btn-primary">Export</button>
+            </div>
+            <div class="export-preview" id="export-preview">
+              <p class="muted">Pilih rentang tanggal dan klik Export untuk mengunduh laporan Excel lengkap dengan grafik.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Calendar View -->
+        <section id="view-calendar" class="view hidden">
+          <div class="page-header calendar-page-header">
+            <div class="calendar-title-row">
+              <h2>📅 Kalender Pastoral</h2>
+              <span class="cal-view-toggle" role="group" aria-label="Tampilan kalender">
+                <button id="cal-view-grid" class="btn btn-sm btn-primary cal-view-btn" aria-pressed="true">Grid</button>
+                <button id="cal-view-list" class="btn btn-sm btn-secondary cal-view-btn" aria-pressed="false">List</button>
+              </span>
+            </div>
+            <div class="calendar-actions">
+              <button id="cal-manage-events-btn" class="btn btn-sm btn-secondary" title="Kelola Event Khusus">⭐ Kelola Event</button>
+              <button id="cal-add-event-btn" class="btn btn-sm btn-primary" title="Tambah Event Khusus">+ Event</button>
+              <button id="cal-sheets-btn" class="btn btn-sm btn-secondary" title="Lihat Google Sheets">📊 Sheets</button>
+              <button id="cal-settings-btn" class="btn btn-sm btn-secondary" title="Pengaturan Kalender" aria-label="Pengaturan Kalender">⚙️</button>
+              <select id="cal-academic-year" class="calendar-year-select" aria-label="Tahun ajaran"></select>
+            </div>
+          </div>
+
+          <div class="calendar-toolbar">
+            <div class="calendar-month-nav">
+              <button id="cal-prev-month" class="calendar-nav-btn" title="Bulan sebelumnya" aria-label="Bulan sebelumnya">‹</button>
+              <span id="cal-month-year" class="cal-month-label" aria-live="polite"></span>
+              <button id="cal-next-month" class="calendar-nav-btn" title="Bulan berikutnya" aria-label="Bulan berikutnya">›</button>
+              <button id="cal-today" class="calendar-today-btn">Hari Ini</button>
+            </div>
+            <div class="calendar-toolbar-right">
+              <span id="cal-month-summary" class="calendar-summary"></span>
+              <input type="search" id="cal-search" class="calendar-search" placeholder="🔍 Cari nama petugas..." aria-label="Cari nama petugas" />
+            </div>
+          </div>
+
+          <!-- Filter / Show-Hide Toggles -->
+          <div class="calendar-filters" id="calendar-filters">
+            <span class="filter-label">Tampilkan:</span>
+            <div id="calendar-filter-chips" class="filter-chips"></div>
+          </div>
+
+          <!-- Loading & Status -->
+          <div id="calendar-status" class="info-msg hidden"></div>
+
+          <!-- Calendar Grid -->
+          <div class="calendar-wrapper">
+            <div class="calendar-scroll" id="calendar-scroll">
+              <div class="calendar-grid-header" role="row">
+                <div>Sen</div><div>Sel</div><div>Rab</div><div>Kam</div><div>Jum</div><div>Sab</div><div>Min</div>
+              </div>
+              <div class="calendar-grid" id="calendar-grid"></div>
+            </div>
+            <div class="calendar-scroll-hint">Geser ke samping untuk melihat seluruh minggu →</div>
+          </div>
+
+          <div class="calendar-list-view hidden" id="calendar-list-view"></div>
+
+          <!-- Add Event Modal (+Event) — form only -->
+          <div id="calendar-custom-modal" class="modal-overlay hidden">
+            <div class="modal-card" style="max-width:480px">
+              <div class="modal-header">
+                <h3>Tambah Event Khusus</h3>
+                <button id="cal-custom-close" class="btn btn-sm btn-text">✕</button>
+              </div>
+              <div class="modal-body">
+                <div class="form-group"><label>Judul</label><input type="text" id="cev-title" placeholder="Nama event..." /></div>
+                <div class="form-group"><label>Keterangan</label>
+                  <div class="cev-desc-toolbar">
+                    <button type="button" class="cev-fmt-btn" data-fmt="bold" title="Tebal (Ctrl+B)"><b>B</b></button>
+                    <button type="button" class="cev-fmt-btn" data-fmt="italic" title="Miring (Ctrl+I)"><i>I</i></button>
+                    <button type="button" class="cev-fmt-btn" data-fmt="underline" title="Garis bawah (Ctrl+U)"><u>U</u></button>
+                    <button type="button" class="cev-fmt-btn" data-fmt="strikeThrough" title="Coret (Ctrl+Shift+X)"><s>S</s></button>
+                  </div>
+                  <div id="cev-desc" class="cev-desc-editor" contenteditable="true" data-placeholder="Opsional..."></div>
+                </div>
+                <div style="display:flex;gap:8px">
+                  <div class="form-group" style="flex:1"><label>Dari</label><input type="date" id="cev-start" /></div>
+                  <div class="form-group" style="flex:1"><label>Sampai</label><input type="date" id="cev-end" /></div>
+                </div>
+                <div class="form-group"><label>Warna</label><input type="color" id="cev-color" value="#ef4444" style="width:48px;height:30px" /></div>
+                <div class="form-group" style="margin-top:4px">
+                  <label class="cev-repeat-label">
+                    <input type="checkbox" id="cev-repeat" /> 🔁 Ulangi
+                  </label>
+                </div>
+                <div id="cev-repeat-config" class="hidden repeat-config">
+                  <div class="repeat-days-title">Ulangi setiap hari:</div>
+                  <div class="repeat-days-grid">
+                    <label class="day-check-label"><input type="checkbox" class="cev-day-cb" value="1" /> Senin</label>
+                    <label class="day-check-label"><input type="checkbox" class="cev-day-cb" value="2" /> Selasa</label>
+                    <label class="day-check-label"><input type="checkbox" class="cev-day-cb" value="3" /> Rabu</label>
+                    <label class="day-check-label"><input type="checkbox" class="cev-day-cb" value="4" /> Kamis</label>
+                    <label class="day-check-label"><input type="checkbox" class="cev-day-cb" value="5" /> Jumat</label>
+                    <label class="day-check-label"><input type="checkbox" class="cev-day-cb" value="6" /> Sabtu</label>
+                    <label class="day-check-label"><input type="checkbox" class="cev-day-cb" value="0" /> Minggu</label>
+                  </div>
+                </div>
+                <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+                  <button id="cev-cancel" class="btn btn-secondary btn-sm">Batal</button>
+                  <button id="cev-save" class="btn btn-primary btn-sm">Simpan</button>
+                </div>
+                <div id="cev-msg" class="info-msg hidden" style="margin-top:8px"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Manage Events Modal (Kelola Event) — list saved events only -->
+          <div id="calendar-manage-modal" class="modal-overlay hidden">
+            <div class="modal-card" style="max-width:560px">
+              <div class="modal-header">
+                <h3>⭐ Kelola Event Khusus</h3>
+                <button id="cal-manage-close" class="btn btn-sm btn-text">✕</button>
+              </div>
+              <div class="modal-body">
+                <p class="muted" style="margin-bottom:12px">Daftar event khusus yang tersimpan. Anda dapat menghapus event yang tidak diperlukan.</p>
+                <div class="table-wrapper" style="max-height:360px;overflow-y:auto">
+                  <table>
+                    <thead><tr><th>Judul</th><th>Dari</th><th>Sampai</th><th>Warna</th><th>Aksi</th></tr></thead>
+                    <tbody id="cev-tbody"></tbody>
+                  </table>
+                </div>
+                <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
+                  <button id="cal-manage-close-btn" class="btn btn-secondary btn-sm">Tutup</button>
+                </div>
+                <div id="cev-manage-msg" class="info-msg hidden" style="margin-top:8px"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Event Detail Modal (hidden by default) -->
+          <div id="calendar-event-modal" class="modal-overlay hidden">
+            <div class="modal-card">
+              <div class="modal-header">
+                <h3 id="cal-event-title"></h3>
+                <button id="cal-event-close" class="btn btn-sm btn-text">✕</button>
+              </div>
+              <div class="modal-body" id="cal-event-body"></div>
+            </div>
+          </div>
+
+          <!-- Sheets List Modal -->
+          <div id="calendar-sheets-modal" class="modal-overlay hidden">
+            <div class="modal-card" style="max-width:520px">
+              <div class="modal-header">
+                <h3>📊 Google Sheets Aktif</h3>
+                <button id="cal-sheets-close" class="btn btn-sm btn-text">✕</button>
+              </div>
+              <div class="modal-body">
+                <p class="muted" style="margin-bottom:12px">Klik nama sheet untuk membuka Google Sheets di tab baru.</p>
+                <div id="cal-sheets-list"></div>
+                <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
+                  <button id="cal-sheets-close-btn" class="btn btn-secondary btn-sm">Tutup</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Calendar Settings Panel (slide-in) -->
+          <div id="cal-settings-overlay" class="cal-settings-overlay">
+            <div class="cal-settings-panel">
+              <div class="cal-settings-header">
+                <h3>⚙️ Pengaturan Kalender</h3>
+                <button id="cal-settings-close" class="btn btn-sm btn-text">✕</button>
+              </div>
+              <div id="cal-settings-content">
+                <p class="muted" style="margin-bottom:12px">Atur Google Sheets yang ditampilkan di Kalender Pastoral per Tahun Ajaran. Klik <strong>📋 Kolom</strong> untuk mengatur kolom dan keterangan.</p>
+                <div id="cal-settings-form" style="display:flex;gap:6px;align-items:end;flex-wrap:wrap;margin-bottom:12px">
+                  <div class="form-group" style="min-width:80px"><label>AY</label><input type="text" id="cal-set-ay" placeholder="2026-2027" style="font-family:monospace;font-size:12px" /></div>
+                  <div class="form-group" style="min-width:80px"><label>Key</label><input type="text" id="cal-set-key" placeholder="renungan_harian" style="font-family:monospace;font-size:12px" /></div>
+                  <div class="form-group" style="min-width:100px"><label>Label</label><input type="text" id="cal-set-label" placeholder="📖 Renungan" style="font-size:12px" /></div>
+                  <div class="form-group" style="min-width:140px"><label>Sheet ID</label><input type="text" id="cal-set-sheetid" placeholder="1ojbcrwsnlnr..." style="font-family:monospace;font-size:12px" /></div>
+                  <div class="form-group" style="min-width:50px"><label>GID</label><input type="text" id="cal-set-gid" value="0" style="font-size:12px" /></div>
+                  <div class="form-group" style="min-width:50px"><label>Warna</label><input type="color" id="cal-set-color" value="#3b82f6" style="width:36px;height:28px;padding:2px" /></div>
+                  <button id="cal-set-add-btn" class="btn btn-primary btn-sm" style="margin-bottom:2px">Tambah</button>
+                </div>
+                <div class="table-wrapper" style="max-height:300px;overflow-y:auto">
+                  <table>
+                    <thead><tr><th>Label</th><th>Key</th><th>Warna</th><th>Aksi</th></tr></thead>
+                    <tbody id="cal-set-tbody"></tbody>
+                  </table>
+                </div>
+                <div id="cal-set-msg" class="info-msg hidden" style="margin-top:8px"></div>
+              </div>
+            </div>
+          </div>
+          <!-- Column Editor Modal -->
+          <div id="cal-column-editor-modal" class="modal-overlay hidden">
+            <div class="modal-card" style="max-width:640px">
+              <div class="modal-header">
+                <h3 id="cal-col-editor-title">📋 Atur Kolom Sheet</h3>
+                <button id="cal-col-editor-close" class="btn btn-sm btn-text">✕</button>
+              </div>
+              <div class="modal-body">
+                <p class="muted" style="margin-bottom:8px">Tentukan bagaimana kolom dari Google Sheets dibaca. Kolom <strong>date</strong> sumber tanggal, <strong>text</strong> detail, <strong>link</strong> tautan.</p>
+                <div id="cal-col-editor-info" style="font-size:12px;color:var(--text-muted);margin-bottom:12px"></div>
+                <div id="cal-col-editor-list"></div>
+                <div style="margin-top:12px">
+                  <label style="font-weight:600;font-size:13px;display:block;margin-bottom:4px">📝 Keterangan (tampil di semua event sheet ini)</label>
+                  <div class="cev-desc-toolbar">
+                    <button type="button" class="notes-fmt-btn" data-fmt="bold"><b>B</b></button>
+                    <button type="button" class="notes-fmt-btn" data-fmt="italic"><i>I</i></button>
+                    <button type="button" class="notes-fmt-btn" data-fmt="underline"><u>U</u></button>
+                    <button type="button" class="notes-fmt-btn" data-fmt="strikeThrough"><s>S</s></button>
+                  </div>
+                  <div id="cal-col-notes" class="cev-desc-editor" contenteditable="true" data-placeholder="Contoh: Materi diupload di Google Drive..."></div>
+                </div>
+                <div style="display:flex;gap:8px;margin-top:12px">
+                  <button id="cal-col-add-row" class="btn btn-sm btn-secondary">+ Tambah Kolom</button>
+                  <button id="cal-col-detect" class="btn btn-sm btn-secondary">🔍 Deteksi Otomatis</button>
+                </div>
+                <div id="cal-col-msg" class="info-msg hidden" style="margin-top:10px"></div>
+                <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
+                  <button id="cal-col-cancel" class="btn btn-secondary btn-sm">Batal</button>
+                  <button id="cal-col-save" class="btn btn-primary btn-sm">Simpan</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Telegram Bot View -->
+        <section id="view-telegram-bot" class="view hidden">
+          <div class="page-header" style="align-items:center">
+            <h2 style="margin:0">🤖 Manajemen Bot Pengumuman</h2>
+          </div>
+          <div style="max-width:800px">
+            <p class="muted" style="margin-bottom:12px">Atur grup Telegram dan WhatsApp serta jadwal pengumuman renungan harian.</p>
+
+            <div style="border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:16px">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+                <h4 style="font-size:14px;margin:0">📱 WhatsApp (whatsapp-web.js)</h4>
+                <button id="wa-refresh" class="btn btn-sm btn-secondary">🔄 Cek Status</button>
+              </div>
+              <p id="wa-status-line" class="muted" style="margin:6px 0 8px;font-size:13px">Memuat status...</p>
+              <div id="wa-qr-wrap" class="hidden" style="text-align:center">
+                <img id="wa-qr-img" alt="QR WhatsApp" style="width:260px;height:260px;background:#fff;padding:8px;border-radius:8px" />
+                <p class="muted" style="font-size:12px;margin-top:6px">Buka WhatsApp → Perangkat Tertaut → Tautkan perangkat, lalu scan QR ini.</p>
+              </div>
+            </div>
+
+            <div style="border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:16px">
+              <h4 style="font-size:14px;margin:0 0 8px">🔐 Akses Slash Command</h4>
+              <p class="muted" style="font-size:12px;margin:0 0 8px">Hanya nomor yang terdaftar di sini yang bisa memakai perintah bot di WhatsApp.</p>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+                <input type="text" id="bot-access-phone" placeholder="62812xxxxxxx / 0812xxxxxxx" style="flex:1;min-width:180px;padding:6px;border:1px solid var(--border);border-radius:6px" />
+                <input type="text" id="bot-access-label" placeholder="Nama (opsional)" style="flex:1;min-width:140px;padding:6px;border:1px solid var(--border);border-radius:6px" />
+                <button id="bot-access-add" class="btn btn-sm btn-primary">+ Tambah</button>
+              </div>
+              <div class="table-wrapper" style="max-height:220px;overflow-y:auto">
+                <table>
+                  <thead><tr><th>Nomor</th><th>Nama</th><th>Status</th><th>Aksi</th></tr></thead>
+                  <tbody id="bot-access-tbody"></tbody>
+                </table>
+              </div>
+              <div id="bot-access-msg" class="info-msg hidden" style="margin-top:8px"></div>
+            </div>
+
+            <h4 style="font-size:14px;margin-bottom:8px">Grup Terdaftar</h4>
+            <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center">
+              <button id="bot-groups-reload" class="btn btn-sm btn-secondary">🔄 Muat Ulang</button>
+              <button id="bot-groups-sync" class="btn btn-sm btn-secondary" title="Sync groups dari Firestore (Google Cloud)">☁️ Sync dari Bot</button>
+              <button id="bot-group-add-btn" class="btn btn-sm btn-primary">+ Tambah Grup</button>
+              <select id="bot-platform-filter" class="btn btn-sm btn-secondary" style="padding:4px 8px;margin-left:auto">
+                <option value="">Semua Platform</option>
+                <option value="telegram">Telegram</option>
+                <option value="whatsapp">WhatsApp</option>
+              </select>
+            </div>
+            <div class="table-wrapper" style="max-height:400px;overflow-y:auto">
+              <table>
+                <thead><tr><th>Platform</th><th>Chat ID</th><th>Nama Grup</th><th>Status</th><th>Jam Kirim</th><th>Jadwal</th><th>Terakhir Kirim</th><th>Aksi</th></tr></thead>
+                <tbody id="bot-groups-tbody"></tbody>
+              </table>
+            </div>
+            <div id="bot-groups-msg" class="info-msg hidden" style="margin-top:8px"></div>
+          </div>
+
+          <!-- Add/Edit Group Modal -->
+          <div id="bot-group-modal" class="modal-overlay hidden">
+            <div class="modal-card" style="max-width:420px">
+              <div class="modal-header">
+                <h3 id="bot-group-modal-title">Tambah Grup Telegram</h3>
+                <button id="bot-group-modal-close" class="btn btn-sm btn-text">✕</button>
+              </div>
+              <div class="modal-body">
+                <div class="form-group"><label>Platform</label>
+                  <select id="bot-group-platform">
+                    <option value="telegram">Telegram</option>
+                    <option value="whatsapp">WhatsApp</option>
+                  </select>
+                </div>
+                <div class="form-group" id="bot-wa-group-wrap" style="display:none">
+                  <label>Grup WhatsApp terdeteksi</label>
+                  <select id="bot-group-wa-select"><option value="">— pilih grup —</option></select>
+                  <p class="muted" style="font-size:11px;margin-top:4px">Daftar muncul setelah bot menerima pesan atau /on di grup. Ketik /on di grup WhatsApp untuk mendaftarkan grup.</p>
+                </div>
+                <div class="form-group"><label>Chat ID / ID Grup</label><input type="text" id="bot-group-chatid" placeholder="-1001234567890" style="font-family:monospace" /></div>
+                <div class="form-group"><label>Nama Grup</label><input type="text" id="bot-group-name" placeholder="Nama grup Telegram" /></div>
+                <div style="display:flex;gap:8px">
+                  <div class="form-group" style="flex:1"><label>Jam</label><input type="number" id="bot-group-hour" min="0" max="23" value="13" style="font-family:monospace" /></div>
+                  <div class="form-group" style="flex:1"><label>Menit</label><input type="number" id="bot-group-minute" min="0" max="59" value="0" style="font-family:monospace" /></div>
+                </div>
+                <div class="form-group">
+                  <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+                    <input type="checkbox" id="bot-group-enabled" checked /> Aktif
+                  </label>
+                </div>
+                <div class="form-group">
+                  <label style="display:block;font-weight:600;margin-bottom:4px">Jadwal yang dikirim:</label>
+                  <div id="bot-group-schedules" style="display:flex;flex-wrap:wrap;gap:4px;max-height:140px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;padding:6px">
+                    <p class="muted" style="font-size:12px;padding:4px;margin:0">Memuat jadwal...</p>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label style="display:block;font-weight:600;margin-bottom:4px">📝 Catatan (hanya muncul di grup ini):</label>
+                  <textarea id="bot-group-notes" rows="2" placeholder="Opsional — teks tambahan di pengumuman..." style="width:100%;padding:6px;border:1px solid var(--border);border-radius:6px;font-size:13px;font-family:inherit"></textarea>
+                </div>
+                <div id="bot-group-modal-msg" class="info-msg hidden" style="margin-top:8px"></div>
+                <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+                  <button id="bot-group-modal-cancel" class="btn btn-secondary btn-sm">Batal</button>
+                  <button id="bot-group-modal-save" class="btn btn-primary btn-sm">Simpan</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Admin View -->
+        <section id="view-admin" class="view hidden">
+          <div class="page-header">
+            <h2>Manajemen</h2>
+            <div class="admin-tabs">
+              <button class="btn btn-sm btn-secondary admin-tab active" data-admin-tab="users">User</button>
+              <button class="btn btn-sm btn-secondary admin-tab" data-admin-tab="years">Thn Ajaran</button>
+              <button class="btn btn-sm btn-secondary admin-tab" data-admin-tab="divisions">Divisi</button>
+              <button class="btn btn-sm btn-secondary admin-tab" data-admin-tab="employees">Karyawan</button>
+              <button class="btn btn-sm btn-secondary admin-tab" data-admin-tab="kf-students">KF - Siswa</button>
+              <button class="btn btn-sm btn-secondary admin-tab" data-admin-tab="presensi-config">Presensi</button>
+            </div>
+          </div>
+
+          <!-- Tab: Users -->
+          <div id="admin-tab-users" class="admin-tab-content">
+            <div class="admin-grid">
+              <div class="admin-form-card">
+                <h3>Tambah User</h3>
+                <form id="add-user-form">
+                  <div class="form-group">
+                    <label>Username</label>
+                    <input type="text" id="new-user-username" required />
+                  </div>
+                  <div class="form-group">
+                    <label>Nama Lengkap</label>
+                    <input type="text" id="new-user-fullname" required />
+                  </div>
+                  <div class="form-group">
+                    <label>Password</label>
+                    <input type="password" id="new-user-password" required />
+                  </div>
+                  <div class="form-group">
+                    <label>Role</label>
+                    <select id="new-user-role">
+                    <option value="pastoral">Pastoral</option>
+                    <option value="guru_agama">Guru Agama</option>
+                    <option value="kepala_sekolah">Kepala Sekolah</option>
+                    <option value="gereja">Gereja (Read-Only)</option>
+                    <option value="admin">Administrator</option>
+                    </select>
+                  </div>
+                  <button type="submit" class="btn btn-primary btn-block">Tambah</button>
+                </form>
+              </div>
+              <div class="admin-list-card">
+                <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+                  <h3 style="margin:0">Daftar User</h3>
+                  <button id="export-users-btn" class="btn btn-sm btn-primary">📥 Export Excel</button>
+                </div>
+                <div class="table-wrapper">
+                  <table>
+                    <thead><tr><th>Username</th><th>Nama</th><th>Role</th><th>Izin Presensi</th><th>Aksi</th></tr></thead>
+                    <tbody id="users-tbody"></tbody>
+                  </table>
+                </div>
+                <h3 style="margin-top:24px">Kelola Role</h3>
+                <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-bottom:12px">
+                  <div class="form-group" style="flex:1;min-width:100px">
+                    <label>Role Key</label>
+                    <input type="text" id="new-role-key" placeholder="contoh: bendahara" style="font-family:monospace" />
+                  </div>
+                  <div class="form-group" style="flex:2;min-width:130px">
+                    <label>Nama Role</label>
+                    <input type="text" id="new-role-label" placeholder="contoh: Bendahara" />
+                  </div>
+                  <button id="add-role-btn" class="btn btn-primary btn-sm">Tambah Role</button>
+                </div>
+                <div class="table-wrapper">
+                  <table>
+                    <thead><tr><th>Role Key</th><th>Nama</th><th>Default Izin</th><th>Aksi</th></tr></thead>
+                    <tbody id="roles-tbody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab: Academic Years -->
+          <div id="admin-tab-years" class="admin-tab-content hidden">
+            <div class="admin-grid">
+              <div class="admin-form-card">
+                <h3>Tambah Tahun Ajaran</h3>
+                <form id="add-year-form">
+                  <div class="form-group">
+                    <label>Kode Tahun Ajaran</label>
+                    <input type="text" id="new-year-code" placeholder="AY2728" required pattern="AY\d{4}" title="Format: AY2728 (untuk 2027-2028)" />
+                  </div>
+                  <div class="form-group">
+                    <label>Label Tahun Ajaran</label>
+                    <input type="text" id="new-year-label" placeholder="2027-2028" required />
+                  </div>
+                  <button type="submit" class="btn btn-primary btn-block">Tambah Tahun Ajaran</button>
+                </form>
+                <p class="muted" style="margin-top:12px">Format kode: AY + 2 digit tahun mulai + 2 digit tahun selesai. Contoh: AY2728 untuk 2027-2028.</p>
+              </div>
+              <div class="admin-list-card">
+                <h3>Daftar Tahun Ajaran</h3>
+                <div class="table-wrapper">
+                  <table>
+                    <thead><tr><th>Kode</th><th>Label</th><th>Status</th><th>Karyawan</th><th>Aksi</th></tr></thead>
+                    <tbody id="years-tbody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab: Divisions -->
+          <div id="admin-tab-divisions" class="admin-tab-content hidden">
+            <div class="admin-grid">
+              <div class="admin-form-card">
+                <h3>Tambah Divisi</h3>
+                <form id="add-division-form">
+                  <div class="form-group">
+                    <label>Nama Divisi</label>
+                    <input type="text" id="new-division-name" placeholder="Contoh: Primary" required />
+                  </div>
+                  <button type="submit" class="btn btn-primary btn-block">Tambah Divisi</button>
+                </form>
+              </div>
+              <div class="admin-list-card">
+                <h3>Daftar Divisi</h3>
+                <div class="table-wrapper">
+                  <table>
+                    <thead><tr><th>Nama Divisi</th><th>Karyawan Aktif</th><th>Aksi</th></tr></thead>
+                    <tbody id="divisions-tbody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab: Employees -->
+          <div id="admin-tab-employees" class="admin-tab-content hidden">
+            <div class="admin-toolbar">
+              <div class="form-group">
+                <label for="emp-year-select">Thn Ajaran</label>
+                <select id="emp-year-select"></select>
+              </div>
+              <div class="form-group">
+                <label for="emp-search">Cari</label>
+                <input type="text" id="emp-search" placeholder="Cari nama..." />
+              </div>
+              <div class="form-group">
+                <label for="emp-filter-active">Status</label>
+                <select id="emp-filter-active">
+                  <option value="all">Semua</option>
+                  <option value="active">Aktif</option>
+                  <option value="inactive">Nonaktif</option>
+                </select>
+              </div>
+              <button id="emp-load" class="btn btn-secondary">Muat</button>
+            </div>
+
+            <div class="admin-emp-grid">
+              <div class="admin-form-card">
+                <h3>Tambah Karyawan</h3>
+                <form id="add-employee-form">
+                  <div class="form-group">
+                    <label>Nama</label>
+                    <input type="text" id="new-emp-name" required />
+                  </div>
+                  <div class="form-group">
+                    <label>Jabatan</label>
+                    <input type="text" id="new-emp-position" />
+                  </div>
+                  <div class="form-group">
+                    <label>Divisi</label>
+                    <div class="input-with-btn">
+                      <select id="new-emp-division"><option value="">Pilih...</option></select>
+                      <button type="button" id="quick-add-division" class="btn btn-sm btn-secondary" title="Tambah divisi baru">+</button>
+                    </div>
+                  </div>
+                  <div class="form-group">
+                    <label>Status Karyawan</label>
+                    <input type="text" id="new-emp-status" placeholder="Part Timer / Pension / kosong" />
+                  </div>
+                  <button type="submit" class="btn btn-primary btn-block">Tambah</button>
+                </form>
+
+                <h3 style="margin-top:24px">Import dari Excel</h3>
+                <div class="import-section">
+                  <p class="muted">Format Excel: kolom A=Nama, B=Jabatan, C=Divisi, D=Status. Tanpa header row.</p>
+                  <input type="file" id="emp-import-file" accept=".xlsx,.xls" />
+                  <button id="emp-import-btn" class="btn btn-secondary btn-block" style="margin-top:8px">Import Data</button>
+                  <div id="emp-import-msg" class="info-msg hidden" style="margin-top:8px"></div>
+                </div>
+              </div>
+
+              <div class="admin-list-card">
+                <h3>Daftar Karyawan <span id="emp-count" class="muted"></span>
+                  <button id="export-employees-btn" class="btn btn-sm btn-primary" style="float:right;margin-top:-2px">📥 Export Excel</button>
+                </h3>
+                <div class="table-wrapper">
+                  <table>
+                    <thead><tr id="employees-header-row"><th>No</th><th>Nama</th><th>Jabatan</th><th>Divisi</th><th>Status</th><th id="emp-presensi-headers" colspan="3">Presensi</th><th>Aksi</th></tr></thead>
+                    <tbody id="employees-tbody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+          <!-- Tab: KF Students -->
+          <div id="admin-tab-kf-students" class="admin-tab-content hidden">
+            <div class="admin-toolbar">
+              <div class="form-group">
+                <label for="kfs-year-select">Thn Ajaran</label>
+                <select id="kfs-year-select"></select>
+              </div>
+              <div class="form-group">
+                <label for="kfs-search">Cari</label>
+                <input type="text" id="kfs-search" placeholder="Cari nama..." />
+              </div>
+              <div class="form-group">
+                <label for="kfs-filter-active">Status</label>
+                <select id="kfs-filter-active">
+                  <option value="all">Semua</option>
+                  <option value="active">Aktif</option>
+                  <option value="inactive">Nonaktif</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="kfs-filter-class">Kelas</label>
+                <select id="kfs-filter-class">
+                  <option value="all">Semua Kelas</option>
+                </select>
+              </div>
+              <button id="kfs-load" class="btn btn-secondary">Muat</button>
+            </div>
+            <div class="admin-emp-grid">
+              <div class="admin-form-card">
+                <h3>Tambah Siswa</h3>
+                <form id="add-kfs-form">
+                  <div class="form-group">
+                    <label>Nama</label>
+                    <input type="text" id="new-kfs-name" required />
+                  </div>
+                  <div class="form-group">
+                    <label>NIS</label>
+                    <input type="text" id="new-kfs-nis" />
+                  </div>
+                  <div class="form-group">
+                    <label>Kelas</label>
+                    <input type="text" id="new-kfs-class" placeholder="TK A / 1 SD / 7 SMP ..." />
+                  </div>
+                  <div class="form-group">
+                    <label>Gender</label>
+                    <select id="new-kfs-gender"><option value="">—</option><option value="L">L</option><option value="P">P</option></select>
+                  </div>
+                  <div class="form-group">
+                    <label>Agama</label>
+                    <input type="text" id="new-kfs-religion" placeholder="KRISTEN / KATOLIK / ..." />
+                  </div>
+                  <button type="submit" class="btn btn-primary btn-block">Tambah</button>
+                </form>
+                <h3 style="margin-top:24px">Import dari Excel</h3>
+                <div class="import-section">
+                  <p class="muted">Format: kolom A=NIS, B=Nama, C=Kelas, D=Gender, E=Agama. Baris pertama = header.</p>
+                  <input type="file" id="kfs-import-file" accept=".xlsx,.xls" />
+                  <button id="kfs-import-btn" class="btn btn-secondary btn-block" style="margin-top:8px">Import Data</button>
+                  <p class="muted" style="margin-top:6px">Atau impor langsung dari folder Siswa:</p>
+                  <button id="kfs-import-siswa-folder" class="btn btn-info btn-block" style="margin-top:4px">📥 Impor Semua File Siswa (AY2627)</button>
+                  <div id="kfs-import-msg" class="info-msg hidden" style="margin-top:8px"></div>
+                </div>
+              </div>
+              <div class="admin-list-card">
+                <h3>Daftar Siswa <span id="kfs-count" class="muted"></span>
+                  <button id="export-kfs-btn" class="btn btn-sm btn-primary" style="float:right;margin-top:-2px">📥 Export Excel</button>
+                </h3>
+                <div class="table-wrapper">
+                  <table>
+                    <thead><tr><th>No</th><th>NIS</th><th>Nama</th><th>Kelas</th><th>Gender</th><th>Agama</th><th>Aktif</th><th>Aksi</th></tr></thead>
+                    <tbody id="kfs-tbody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+<!-- Tab: Presensi Config -->
+          <div id="admin-tab-presensi-config" class="admin-tab-content hidden">
+            <div class="admin-form-card" style="max-width:700px;margin-bottom:16px">
+              <h3>Kelola Kategori Presensi</h3>
+              <p class="muted" style="margin-bottom:12px">Tambah/hapus kategori presensi. Tandai <strong>Guru</strong> atau <strong>Siswa</strong>.</p>
+              <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-bottom:12px">
+                <div class="form-group" style="flex:1;min-width:110px"><label>Key</label><input type="text" id="new-pt-key" placeholder="contoh: retreat_guru" style="font-family:monospace" /></div>
+                <div class="form-group" style="flex:2;min-width:150px"><label>Nama</label><input type="text" id="new-pt-label" placeholder="contoh: Retreat Guru" /></div>
+                <div class="form-group" style="min-width:90px"><label>Tipe</label><select id="new-pt-category"><option value="guru">Guru</option><option value="siswa">Siswa</option></select></div>
+                <button id="add-pt-btn" class="btn btn-primary btn-sm">Tambah</button>
+              </div>
+              <div class="table-wrapper"><table>
+                <thead><tr><th>Key</th><th>Nama</th><th>Tipe</th><th>Status</th><th>Aksi</th></tr></thead>
+                <tbody id="presensi-types-tbody"></tbody>
+              </table></div>
+            </div>
+            <div class="admin-form-card" style="max-width:700px">
+              <h3>Konfigurasi Hari Presensi</h3>
+              <p class="muted" style="margin-bottom:16px">Atur hari apa saja setiap presensi boleh diisi. Hari yang tidak dicentang akan <strong>digrey-out</strong> di kalender dan tidak bisa dipilih.</p>
+              <div id="presensi-config-list"></div>
+            </div>
+          </div>
+
+          <!-- Export Column Selector Modal -->
+          <div id="export-column-modal" class="modal-overlay hidden">
+            <div class="modal-card" style="max-width:420px">
+              <div class="modal-header">
+                <h3 id="export-col-title">Pilih Kolom untuk Export</h3>
+                <button id="export-col-close" class="btn btn-sm btn-text">✕</button>
+              </div>
+              <div class="modal-body">
+                <p class="muted" style="margin-bottom:10px">Centang kolom yang ingin diexport:</p>
+                <div id="export-col-list" style="max-height:260px;overflow-y:auto;margin-bottom:12px"></div>
+                <div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap">
+                  <button id="export-col-select-all" class="btn btn-sm btn-secondary">Pilih Semua</button>
+                  <button id="export-col-deselect-all" class="btn btn-sm btn-secondary">Hapus Semua</button>
+                </div>
+                <div id="export-col-filter-info" class="info-msg" style="margin-top:10px;font-size:12px;background:#f0f9ff;color:#1e40af;padding:6px 10px;border-radius:6px"></div>
+                <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
+                  <button id="export-col-cancel" class="btn btn-secondary btn-sm">Batal</button>
+                  <button id="export-col-proceed" class="btn btn-primary btn-sm">Export</button>
+                </div>
+                <div id="export-col-msg" class="info-msg hidden" style="margin-top:8px"></div>
+              </div>
+            </div>
+          </div>
+
+          
+        </section>
+
+
+        <!-- Data Audit View (Admin Utama Only — Read-Only) -->
+        <section id="view-audit" class="view hidden">
+          <div class="page-header">
+            <div>
+              <h2>Data Audit Presensi</h2>
+              <p class="muted" style="font-size:13px;margin-top:2px">Deteksi otomatis inkonsistensi input antar jenjang/divisi, kelengkapan anggota, jadwal, dan master data (khusus Admin Utama).</p>
+            </div>
+            <div class="date-filter">
+              <select id="audit-year" title="Tahun Ajaran"></select>
+              <select id="audit-type" title="Kategori Presensi"></select>
+              <label>Dari: <input type="date" id="audit-start-date" /></label>
+              <label>Sampai: <input type="date" id="audit-end-date" /></label>
+              <button id="audit-refresh" class="btn btn-primary btn-sm">Pindai Ulang</button>
+              <button id="audit-export-csv" class="btn btn-secondary btn-sm">Export CSV</button>
+            </div>
+          </div>
+
+          <div class="audit-presets">
+            <span class="muted" style="font-size:12px">Rentang cepat:</span>
+            <button type="button" class="btn btn-secondary btn-sm audit-preset-btn" data-days="7">7 Hari</button>
+            <button type="button" class="btn btn-secondary btn-sm audit-preset-btn" data-days="30">30 Hari</button>
+            <button type="button" class="btn btn-secondary btn-sm audit-preset-btn" data-days="90">90 Hari</button>
+            <button type="button" class="btn btn-secondary btn-sm audit-preset-btn active" data-days="all">Semua</button>
+          </div>
+
+          <div class="audit-kpi-grid">
+            <div class="stat-card stat-hadir">
+              <div class="stat-value" id="audit-kpi-score">—</div>
+              <div class="stat-label">Skor Konsistensi</div>
+            </div>
+            <div class="stat-card stat-total">
+              <div class="stat-value" id="audit-kpi-dates">0</div>
+              <div class="stat-label">Hari Diaudit</div>
+            </div>
+            <div class="stat-card stat-tk">
+              <div class="stat-value" id="audit-kpi-critical">0</div>
+              <div class="stat-label">Kritis (Jenjang Kosong)</div>
+            </div>
+            <div class="stat-card stat-terlambat">
+              <div class="stat-value" id="audit-kpi-warning">0</div>
+              <div class="stat-label">Peringatan (Jadwal/Duplikat)</div>
+            </div>
+            <div class="stat-card stat-izin">
+              <div class="stat-value" id="audit-kpi-info">0</div>
+              <div class="stat-label">Anomali Master Data</div>
+            </div>
+          </div>
+
+          <div class="audit-subtabs">
+            <button type="button" class="audit-subtab active" data-audit-tab="issues">🔍 Temuan Audit</button>
+            <button type="button" class="audit-subtab" data-audit-tab="ignored">🙈 Peringatan Diabaikan <span id="audit-ignored-tab-count" class="audit-subtab-count">0</span></button>
+            <button type="button" class="audit-subtab" data-audit-tab="ignored-master">👤 Abaikan Master Data <span id="audit-ignored-master-tab-count" class="audit-subtab-count">0</span></button>
+            <button type="button" class="audit-subtab" data-audit-tab="history">🕘 Riwayat Aksi &amp; Revert <span id="audit-history-tab-count" class="audit-subtab-count">0</span></button>
+          </div>
+
+          <div id="audit-status-bar" class="muted" style="font-size:12px;margin-bottom:10px"></div>
+
+          <div id="audit-pane-issues">
+            <div class="audit-filter-bar">
+              <select id="audit-severity-filter">
+                <option value="all">Semua Tingkat</option>
+                <option value="critical">Kritis Saja</option>
+                <option value="warning">Peringatan Saja</option>
+                <option value="info">Info Saja</option>
+              </select>
+              <select id="audit-kind-filter">
+                <option value="all">Semua Jenis Masalah</option>
+                <option value="missing_division">Jenjang/Kelas Belum Diinput</option>
+                <option value="off_schedule">Di Luar Hari Jadwal</option>
+                <option value="master_mismatch">Ketidaksesuaian Master Data</option>
+                <option value="duplicate_name">Duplikat Nama</option>
+              </select>
+              <input type="text" id="audit-search" placeholder="Cari tanggal, jenjang/divisi, atau nama..." />
+            </div>
+
+            <div id="audit-list" class="audit-list"></div>
+          </div>
+
+          <div id="audit-pane-ignored" class="hidden">
+            <div id="audit-ignored-list" class="audit-list"></div>
+          </div>
+
+          <div id="audit-pane-ignored-master" class="hidden">
+            <div id="audit-ignored-master-list" class="audit-list"></div>
+          </div>
+
+          <div id="audit-pane-history" class="hidden">
+            <div id="audit-history-list" class="audit-list"></div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <script type="module" src="./js/app.js?v=20270101l"></script>
+</body>
+</html>
+
