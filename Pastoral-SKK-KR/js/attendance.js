@@ -46,7 +46,7 @@ export async function initPresensi() {
   document.getElementById('presensi-year').onchange = loadPresensiData;
   document.getElementById('presensi-save').onclick = savePresensi;
   document.getElementById('presensi-delete').onclick = deletePresensi;
-  document.getElementById('presensi-search').oninput = filterTable;
+  let _presensiSearchT; document.getElementById('presensi-search').oninput = () => { clearTimeout(_presensiSearchT); _presensiSearchT = setTimeout(filterTable, 150); };
   document.getElementById('presensi-division-filter').onchange = () => {
     divisionFilter = document.getElementById('presensi-division-filter').value;
     renderTable();

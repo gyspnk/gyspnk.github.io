@@ -268,10 +268,15 @@ function showMainApp() {
   document.getElementById('user-display-role').textContent = CONFIG.ROLES[user.role] || user.role;
 
   const adminNav = document.getElementById('admin-nav');
+  const auditNav = document.getElementById('audit-nav');
   if (hasRole('admin')) {
     adminNav.parentElement.style.display = '';
+    if (auditNav) auditNav.parentElement.style.display = '';
+    // Lazy background audit badge check (non-blocking)
+    setTimeout(() => refreshAuditBadge(), 1500);
   } else {
     adminNav.parentElement.style.display = 'none';
+    if (auditNav) auditNav.parentElement.style.display = 'none';
   }
 
   document.querySelectorAll('.nav-link').forEach(link => {
@@ -324,10 +329,14 @@ function updateSidebarPermissions() {
     calendarNav.parentElement.style.display = hasCalAccess ? '' : 'none';
   }
 
-  // Bot Telegram visibility: admin only
+  // Bot Telegram & Data Audit visibility: admin utama only
   const botNav = document.getElementById('bot-nav');
   if (botNav) {
-    botNav.style.display = (user.role === 'admin') ? '' : 'none';
+    botNav.parentElement.style.display = (user.role === 'admin') ? '' : 'none';
+  }
+  const auditNavEl = document.getElementById('audit-nav');
+  if (auditNavEl) {
+    auditNavEl.parentElement.style.display = (user.role === 'admin') ? '' : 'none';
   }
 
   // Calendar settings gear: admin only
@@ -436,6 +445,15 @@ function switchView(view) {
     initCalendarSettings();
   }
 
+  if (view === 'audit' && hasRole('admin')) {
+    if (!viewsInitialized.audit) {
+      viewsInitialized.audit = true;
+      initAudit();
+    } else {
+      loadAudit(false);
+    }
+  }
+
   if (view === 'admin' && hasRole('admin')) {
     initAdmin();
   }
@@ -452,6 +470,27 @@ async function loadDashboardRefresh() {
   const btn = document.getElementById('dash-refresh');
   if (btn) btn.click();
 }
+
+window.__openPresensiFromAudit = async function({ date, presensiType, academicYear, division }) {
+  switchView('presensi');
+  // Wait a tick for initPresensi if first visit
+  await new Promise(r => setTimeout(r, 120));
+  const typeEl = document.getElementById('presensi-type');
+  const yearEl = document.getElementById('presensi-year');
+  const dateEl = document.getElementById('presensi-date');
+  const divEl = document.getElementById('presensi-division-filter');
+  if (typeEl && presensiType) typeEl.value = presensiType;
+  if (yearEl && academicYear) yearEl.value = academicYear;
+  if (dateEl && date) dateEl.value = date;
+  await loadPresensiData();
+  if (divEl && division && division !== 'all') {
+    const hasOpt = [...divEl.options].some(o => o.value === division);
+    if (hasOpt) {
+      divEl.value = division;
+      divEl.dispatchEvent(new Event('change'));
+    }
+  }
+};
 
 /* ===== Admin ===== */
 let adminData = { years: [], employees: [], divisions: [], roles: [] };
@@ -676,7 +715,7 @@ function initAdminEmployees() {
   const form = document.getElementById('add-employee-form');
   form.onsubmit = handleAddEmployee;
   document.getElementById('emp-load').onclick = loadAdminEmployees;
-  document.getElementById('emp-search').oninput = renderAdminEmployees;
+  let _empSearchT; document.getElementById('emp-search').oninput = () => { clearTimeout(_empSearchT); _empSearchT = setTimeout(renderAdminEmployees, 150); };
   document.getElementById('emp-filter-active').onchange = renderAdminEmployees;
   document.getElementById('emp-import-btn').onclick = handleImportEmployees;
   document.getElementById('export-employees-btn').onclick = () => showExportColumnSelector('employees');
@@ -1767,7 +1806,7 @@ function initAdminKFStudents() {
   if (kfsInitialized) return;
   kfsInitialized = true;
   document.getElementById('kfs-load').onclick = loadAdminKFStudents;
-  document.getElementById('kfs-search').oninput = renderAdminKFStudents;
+  let _kfsSearchT; document.getElementById('kfs-search').oninput = () => { clearTimeout(_kfsSearchT); _kfsSearchT = setTimeout(renderAdminKFStudents, 150); };
   document.getElementById('kfs-filter-active').onchange = renderAdminKFStudents;
   document.getElementById('kfs-filter-class').onchange = renderAdminKFStudents;
   document.getElementById('add-kfs-form').onsubmit = handleAddKFStudent;

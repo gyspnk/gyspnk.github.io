@@ -1863,3 +1863,155 @@ tbody tr:hover { background: #f8fafc; }
   margin-right: 2px;
   vertical-align: middle;
 }
+
+/* ===== Data Audit (Admin Utama Only) ===== */
+.audit-nav-badge {
+  margin-left: auto;
+  background: var(--amber);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  line-height: 1.4;
+}
+.audit-nav-badge.badge-critical {
+  background: var(--red);
+}
+.audit-presets {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.audit-preset-btn.active {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+}
+.audit-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.audit-filter-bar {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  background: var(--card-bg);
+  padding: 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+.audit-filter-bar select,
+.audit-filter-bar input {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 13px;
+  background: #fff;
+  color: var(--text);
+}
+.audit-filter-bar input {
+  flex: 1;
+  min-width: 200px;
+}
+.audit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.audit-card {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  box-shadow: var(--shadow);
+}
+.audit-card.audit-sev-critical { border-left-color: var(--red); }
+.audit-card.audit-sev-warning { border-left-color: var(--amber); }
+.audit-card.audit-sev-info { border-left-color: var(--blue); }
+.audit-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.audit-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.audit-badge {
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+.audit-badge-critical { background: #fee2e2; color: #b91c1c; }
+.audit-badge-warning { background: #fef3c7; color: #b45309; }
+.audit-badge-info { background: #dbeafe; color: #1d4ed8; }
+.audit-kind-tag {
+  background: #f1f5f9;
+  color: #334155;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+.audit-date-tag { font-weight: 600; color: var(--text); }
+.audit-type-tag { color: var(--text-muted); }
+.audit-card-title {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--text);
+  margin-bottom: 8px;
+}
+.audit-card-summary {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+.audit-pills-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.audit-pill {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+.audit-pill-missing { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; }
+.audit-pill-partial { background: #fef3c7; color: #b45309; border: 1px solid #fde68a; }
+.audit-pill-ok { background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; }
+.audit-detail-list {
+  margin: 6px 0 0 18px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.audit-empty {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 28px 18px;
+  text-align: center;
+  color: var(--text-muted);
+}
+.audit-empty.audit-clean { color: #15803d; background: #f0fdf4; border-color: #bbf7d0; font-weight: 500; }
+.audit-empty.audit-error { color: #b91c1c; background: #fef2f2; border-color: #fecaca; }

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" type="image/png" href="./LogoSKK.png" />
   <title>Pastoral Hub SKKKR</title>
-  <link rel="stylesheet" href="./css/style.css" />
+  <link rel="stylesheet" href="./css/style.css?v=20270101a" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -76,6 +76,11 @@
 <li><a href="#telegram-bot" data-view="telegram-bot" class="nav-link" id="bot-nav">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="13" y2="13"/></svg>
             Telegram Bot
+          </a></li>
+<li style="display:none"><a href="#audit" data-view="audit" class="nav-link" id="audit-nav">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+            <span>Data Audit</span>
+            <span id="audit-nav-badge" class="audit-nav-badge hidden">0</span>
           </a></li>
 <li><a href="#admin" data-view="admin" class="nav-link" id="admin-nav">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
@@ -996,14 +1001,85 @@
           
         </section>
 
+
+        <!-- Data Audit View (Admin Utama Only — Read-Only) -->
+        <section id="view-audit" class="view hidden">
+          <div class="page-header">
+            <div>
+              <h2>Data Audit Presensi</h2>
+              <p class="muted" style="font-size:13px;margin-top:2px">Deteksi otomatis inkonsistensi input antar jenjang/divisi, kelengkapan anggota, jadwal, dan master data (khusus Admin Utama).</p>
+            </div>
+            <div class="date-filter">
+              <select id="audit-year" title="Tahun Ajaran"></select>
+              <select id="audit-type" title="Kategori Presensi"></select>
+              <label>Dari: <input type="date" id="audit-start-date" /></label>
+              <label>Sampai: <input type="date" id="audit-end-date" /></label>
+              <button id="audit-refresh" class="btn btn-primary btn-sm">Pindai Ulang</button>
+              <button id="audit-export-csv" class="btn btn-secondary btn-sm">Export CSV</button>
+            </div>
+          </div>
+
+          <div class="audit-presets">
+            <span class="muted" style="font-size:12px">Rentang cepat:</span>
+            <button type="button" class="btn btn-secondary btn-sm audit-preset-btn" data-days="7">7 Hari</button>
+            <button type="button" class="btn btn-secondary btn-sm audit-preset-btn active" data-days="30">30 Hari</button>
+            <button type="button" class="btn btn-secondary btn-sm audit-preset-btn" data-days="90">90 Hari</button>
+            <button type="button" class="btn btn-secondary btn-sm audit-preset-btn" data-days="all">Semua</button>
+          </div>
+
+          <div class="audit-kpi-grid">
+            <div class="stat-card stat-hadir">
+              <div class="stat-value" id="audit-kpi-score">—</div>
+              <div class="stat-label">Skor Konsistensi</div>
+            </div>
+            <div class="stat-card stat-total">
+              <div class="stat-value" id="audit-kpi-dates">0</div>
+              <div class="stat-label">Hari Diaudit</div>
+            </div>
+            <div class="stat-card stat-tk">
+              <div class="stat-value" id="audit-kpi-critical">0</div>
+              <div class="stat-label">Kritis (Jenjang Kosong)</div>
+            </div>
+            <div class="stat-card stat-terlambat">
+              <div class="stat-value" id="audit-kpi-warning">0</div>
+              <div class="stat-label">Peringatan (Parsial/Jadwal)</div>
+            </div>
+            <div class="stat-card stat-izin">
+              <div class="stat-value" id="audit-kpi-info">0</div>
+              <div class="stat-label">Anomali Master Data</div>
+            </div>
+          </div>
+
+          <div class="audit-filter-bar">
+            <select id="audit-severity-filter">
+              <option value="all">Semua Tingkat</option>
+              <option value="critical">Kritis Saja</option>
+              <option value="warning">Peringatan Saja</option>
+              <option value="info">Info Saja</option>
+            </select>
+            <select id="audit-kind-filter">
+              <option value="all">Semua Jenis Masalah</option>
+              <option value="missing_division">Jenjang/Kelas Belum Diinput</option>
+              <option value="partial_division">Input Parsial (Belum Lengkap)</option>
+              <option value="off_schedule">Di Luar Hari Jadwal</option>
+              <option value="master_mismatch">Ketidaksesuaian Master Data</option>
+              <option value="duplicate_name">Duplikat Nama</option>
+            </select>
+            <input type="text" id="audit-search" placeholder="Cari tanggal, jenjang/divisi, atau nama..." />
+          </div>
+
+          <div id="audit-status-bar" class="muted" style="font-size:12px;margin-bottom:10px"></div>
+          <div id="audit-list" class="audit-list"></div>
+        </section>
+
       </main>
     </div>
   </div>
 
-  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-  <script type="module" src="./js/app.js?v=20261109a"></script>
+  <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <script type="module" src="./js/app.js?v=20270101a"></script>
 </body>
 </html>
 

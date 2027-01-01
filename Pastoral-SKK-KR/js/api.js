@@ -10,24 +10,120 @@ function setToken(t) {
   else localStorage.removeItem(CONFIG.TOKEN_KEY);
 }
 
-async function apiFetch(path, options = {}) {
-  const url = CONFIG.API_BASE_URL + path;
-  const headers = { 'Content-Type': 'application/json', ...options.headers };
-  const token = getToken();
-  if (token) headers['Authorization'] = 'Bearer ' + token;
-  const res = await fetch(url, { ...options, headers });
-  // Auto-logout jika token expired/tidak valid (401) — sekali saja, tanpa infinite refresh
-  if (res.status === 401 && !sessionStorage.getItem('auth_expired')) {
-    sessionStorage.setItem('auth_expired', '1');
-    setToken(null);
-    localStorage.removeItem(CONFIG.USER_KEY);
-    localStorage.removeItem(CONFIG.TOKEN_KEY);
-    window.location.reload();
-    throw new Error('Sesi berakhir. Silakan login ulang.');
+/* ===== Read Cache & Request Deduplication (zero mutation impact) ===== */
+const apiGetCache = new Map();
+const inFlightGets = new Map();
+
+export function clearApiCache(prefix = '') {
+  if (!prefix) {
+    apiGetCache.clear();
+    return;
   }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-  return data;
+  for (const key of apiGetCache.keys()) {
+    if (key.startsWith(prefix)) apiGetCache.delete(key);
+  }
+}
+
+function getCacheTtlMs(path) {
+  if (path.startsWith('/api/auth/')) return 0;
+  if (path.startsWith('/api/whatsapp/')) return 0;
+  if (path.startsWith('/api/attendance')) return 20000;
+  if (
+    path.startsWith('/api/academic-years') ||
+    path.startsWith('/api/divisions') ||
+    path.startsWith('/api/presensi-types') ||
+    path.startsWith('/api/presensi-config') ||
+    path.startsWith('/api/roles') ||
+    path.startsWith('/api/employees') ||
+    path.startsWith('/api/kf-students')
+  ) {
+    return 60000;
+  }
+  return 0;
+}
+
+async function fetchWithTimeout(url, init, timeoutMs = 25000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function apiFetch(path, options = {}) {
+  const method = (options.method || 'GET').toUpperCase();
+  const isGet = method === 'GET';
+
+  // Any write operation immediately invalidates cached reads so data is always fresh
+  if (!isGet) {
+    clearApiCache();
+  }
+
+  const ttl = isGet ? getCacheTtlMs(path) : 0;
+  if (isGet && ttl > 0 && !options.noCache) {
+    const cached = apiGetCache.get(path);
+    if (cached && Date.now() < cached.expiresAt) {
+      return cached.data;
+    }
+    if (inFlightGets.has(path)) {
+      return inFlightGets.get(path);
+    }
+  }
+
+  const execute = async () => {
+    const url = CONFIG.API_BASE_URL + path;
+    const headers = { 'Content-Type': 'application/json', ...options.headers };
+    const token = getToken();
+    if (token) headers['Authorization'] = 'Bearer ' + token;
+
+    let res;
+    let lastErr;
+    const maxAttempts = isGet ? 2 : 1; // Only retry idempotent GETs on transient errors
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        res = await fetchWithTimeout(url, { ...options, headers });
+        if (isGet && [502, 503, 504].includes(res.status) && attempt < maxAttempts) {
+          await new Promise(r => setTimeout(r, 600));
+          continue;
+        }
+        break;
+      } catch (err) {
+        lastErr = err;
+        if (attempt < maxAttempts) {
+          await new Promise(r => setTimeout(r, 600));
+          continue;
+        }
+        throw new Error(err.name === 'AbortError' ? 'Koneksi timeout. Silakan coba lagi.' : err.message);
+      }
+    }
+    if (!res) throw lastErr || new Error('Gagal terhubung ke server.');
+
+    // Auto-logout jika token expired/tidak valid (401) — sekali saja, tanpa infinite refresh
+    if (res.status === 401 && !sessionStorage.getItem('auth_expired')) {
+      sessionStorage.setItem('auth_expired', '1');
+      clearApiCache();
+      setToken(null);
+      localStorage.removeItem(CONFIG.USER_KEY);
+      localStorage.removeItem(CONFIG.TOKEN_KEY);
+      window.location.reload();
+      throw new Error('Sesi berakhir. Silakan login ulang.');
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    if (isGet && ttl > 0 && !options.noCache) {
+      apiGetCache.set(path, { data, expiresAt: Date.now() + ttl });
+    }
+    return data;
+  };
+
+  if (isGet && ttl > 0 && !options.noCache) {
+    const promise = execute().finally(() => inFlightGets.delete(path));
+    inFlightGets.set(path, promise);
+    return promise;
+  }
+  return execute();
 }
 
 /* ===== Web Crypto PBKDF2 (for demo mode) ===== */

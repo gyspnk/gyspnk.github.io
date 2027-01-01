@@ -81,10 +81,11 @@ export async function initHistory() {
 
   document.getElementById('history-load').onclick = loadHistory;
   document.getElementById('history-export').onclick = exportHistory;
-  document.getElementById('history-search').oninput = () => {
+  let _histSearchT; document.getElementById('history-search').oninput = () => { clearTimeout(_histSearchT); _histSearchT = setTimeout(() => {
     currentPage = 1;
     if (historyViewMode === 'list') renderHistoryListView();
     else renderHistoryTable();
+    }, 150);
   };
   document.getElementById('history-per-page').onchange = () => { perPage = parseInt(document.getElementById('history-per-page').value, 10); currentPage = 1; renderHistoryTable(); };
 
