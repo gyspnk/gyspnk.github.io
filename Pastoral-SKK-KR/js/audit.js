@@ -1,4 +1,4 @@
-import { api, clearApiCache } from './api.js';
+import { api, clearApiCache } from './api.js?v=20270101h';
 import { CONFIG } from './config.js';
 import { hasRole, getCurrentUser } from './auth.js';
 import { getAvailableYears, getCurrentAcademicYear, loadKaryawanData } from './data-loader.js';
@@ -823,8 +823,20 @@ function getFilteredIssues() {
 
 function showAuditToast(msg, isError = false) {
   const statusEl = document.getElementById('audit-status-bar');
-  if (!statusEl) return;
-  statusEl.innerHTML = `<span class="${isError ? 'audit-toast-err' : 'audit-toast-ok'}">${escapeHtml(msg)}</span>`;
+  if (statusEl) {
+    statusEl.innerHTML = `<span class="${isError ? 'audit-toast-err' : 'audit-toast-ok'}">${escapeHtml(msg)}</span>`;
+  }
+  let flt = document.getElementById('audit-floating-toast');
+  if (!flt) {
+    flt = document.createElement('div');
+    flt.id = 'audit-floating-toast';
+    document.body.appendChild(flt);
+  }
+  flt.className = `audit-floating-toast ${isError ? 'is-error' : 'is-ok'}`;
+  flt.textContent = msg;
+  flt.style.display = 'block';
+  clearTimeout(flt._hideTimer);
+  flt._hideTimer = setTimeout(() => { flt.style.display = 'none'; }, isError ? 9000 : 5000);
 }
 
 async function handleAutofixMissing(issue, mode, specificGroup = null, btnEl = null) {
@@ -863,7 +875,7 @@ async function handleAutofixMissing(issue, mode, specificGroup = null, btnEl = n
   }
 
   const modeDesc = mode === 'nearest_prev'
-    ? `Autofill dari tanggal terdekat sebelumnya:\n${Object.entries(built.sourceByGroup).map(([g, d]) => `• ${g} ← ${formatDateID(d)}`).join('\n')}${built.missingPrevGroups.length ? `\n\n(Tidak ditemukan data sebelumnya untuk: ${built.missingPrevGroups.join(', ')})` : ''}`
+    ? `Autofill dari tanggal terdekat sebelumnya:\n${Object.entries(built.sourceByGroup).map(([g, d]) => `• ${g} ← ${d.includes('(') ? formatDateID(d.slice(0, 10)) + ' ' + d.slice(11) : formatDateID(d)}`).join('\n')}${built.missingPrevGroups.length ? `\n\n(Tidak ditemukan data sebelumnya untuk: ${built.missingPrevGroups.join(', ')})` : ''}`
     : `Tandai TIDAK HADIR semua untuk: ${targetGroups.join(', ')}`;
 
   const ok = confirm(
@@ -879,21 +891,33 @@ async function handleAutofixMissing(issue, mode, specificGroup = null, btnEl = n
   if (window.showLoading) window.showLoading();
 
   try {
-    const res = await api.saveAttendance({
-      date: issue.date,
-      academicYear: yearLabel,
-      recordedBy: user.username,
-      recordedByRole: user.role,
-      presensiType: issue.presensiType,
-      records: built.records
-    });
+    // Save in safe chunks of 80 records to stay well within Cloudflare Worker limits
+    let savedTotal = 0;
+    const CHUNK_SIZE = 80;
+    for (let i = 0; i < built.records.length; i += CHUNK_SIZE) {
+      const chunk = built.records.slice(i, i + CHUNK_SIZE);
+      const res = await api.saveAttendance({
+        date: issue.date,
+        academicYear: yearLabel,
+        recordedBy: user.username,
+        recordedByRole: user.role,
+        presensiType: issue.presensiType,
+        records: chunk
+      });
+      savedTotal += (res && typeof res.count === 'number') ? res.count : chunk.length;
+    }
+
+    const filledGroups = mode === 'nearest_prev'
+      ? Object.keys(built.sourceByGroup)
+      : targetGroups;
+
     recordAuditAction({
       actionType: mode === 'nearest_prev' ? 'autofill_prev' : 'autofill_absent',
       label: mode === 'nearest_prev' ? 'Autofill Sebelumnya' : 'Tandai Tidak Hadir',
-      summary: `${formatDateID(issue.date)} • ${issue.presensiLabel} • ${targetGroups.join(', ')} (${built.records.length} record)`,
+      summary: `${formatDateID(issue.date)} • ${issue.presensiLabel} • ${filledGroups.join(', ')} (${savedTotal} record)`,
       details: mode === 'nearest_prev'
-        ? Object.entries(built.sourceByGroup).map(([g, d]) => `${g} disalin dari ${formatDateID(d)}`)
-        : [`${built.records.length} anggota ditandai Tidak Hadir`],
+        ? Object.entries(built.sourceByGroup).map(([g, d]) => `${g} disalin dari ${d.includes('(') ? d : formatDateID(d)}`)
+        : [`${savedTotal} anggota ditandai Tidak Hadir`],
       revertPayload: {
         date: issue.date,
         academicYear: yearLabel,
@@ -903,9 +927,14 @@ async function handleAutofixMissing(issue, mode, specificGroup = null, btnEl = n
     });
     clearApiCache();
     await loadAudit(true);
-    showAuditToast(`✅ Autofix berhasil: ${res.count || built.records.length} record disimpan untuk ${formatDateID(issue.date)} (${targetGroups.join(', ')}).`);
+    const remainNote = (built.missingPrevGroups && built.missingPrevGroups.length > 0)
+      ? ` (Sisa ${built.missingPrevGroups.join(', ')} belum punya data referensi — gunakan "Tandai Tidak Hadir Semua").`
+      : '';
+    showAuditToast(`✅ Autofix berhasil: ${savedTotal} record disimpan untuk ${formatDateID(issue.date)} (${filledGroups.join(', ')}).${remainNote}`);
   } catch (err) {
+    console.error('Autofix error:', err);
     showAuditToast(`❌ Gagal autofix: ${err.message}`, true);
+    alert(`Gagal menyimpan autofix: ${err.message}`);
     if (btnEl) {
       btnEl.disabled = false;
       btnEl.textContent = btnEl.dataset.origText || 'Autofix';
