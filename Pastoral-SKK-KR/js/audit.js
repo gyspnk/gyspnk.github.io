@@ -1,4 +1,4 @@
-import { api, clearApiCache } from './api.js?v=20270101k';
+import { api, clearApiCache } from './api.js?v=20270101l';
 import { CONFIG } from './config.js';
 import { hasRole, getCurrentUser } from './auth.js';
 import { getAvailableYears, getCurrentAcademicYear, loadKaryawanData } from './data-loader.js';
@@ -1003,14 +1003,21 @@ async function handleAutofixMissing(issue, mode, specificGroup = null, btnEl = n
   }
 }
 
-async function handleFixMasterSyncDivision(issue, btnEl) {
+async function handleFixMasterSyncDivision(issue, btnEl, singleName = null) {
   const user = getCurrentUser();
   const yearLabel = document.getElementById('audit-year')?.value || auditCurrentYearObj?.label || '';
-  const diffs = issue.divisionDiffRecords || [];
+  const allDiffs = issue.divisionDiffRecords || [];
+  const diffs = singleName
+    ? allDiffs.filter(d => normName(d.name) === normName(singleName))
+    : allDiffs;
   if (!user || !yearLabel || !diffs.length) return;
 
+  const targetDesc = singleName
+    ? `${diffs[0].name} (${diffs[0].recordDivision} → ${diffs[0].masterDivision})`
+    : `${diffs.length} record presensi`;
+
   const ok = confirm(
-    `Sinkronkan divisi ${diffs.length} record presensi pada ${formatDateID(issue.date)} agar sesuai Master Data saat ini?\n\nStatus kehadiran & catatan setiap record tetap dipertahankan 100%.`
+    `Migrasikan divisi ${targetDesc} pada ${formatDateID(issue.date)} agar mengikuti Master Data saat ini?\n\nStatus kehadiran & catatan tetap dipertahankan 100%.`
   );
   if (!ok) return;
 
@@ -1046,8 +1053,10 @@ async function handleFixMasterSyncDivision(issue, btnEl) {
     }
     recordAuditAction({
       actionType: 'sync_division',
-      label: 'Sinkron Divisi',
-      summary: `${formatDateID(issue.date)} • ${issue.presensiLabel} • ${diffs.length} record disinkronkan ke Master`,
+      label: singleName ? 'Migrasi Divisi' : 'Sinkron Divisi',
+      summary: singleName
+        ? `${formatDateID(issue.date)} • ${issue.presensiLabel} • ${diffs[0].name}: ${diffs[0].recordDivision} → ${diffs[0].masterDivision}`
+        : `${formatDateID(issue.date)} • ${issue.presensiLabel} • ${diffs.length} record disinkronkan ke Master`,
       details: diffs.slice(0, 6).map(d => `${d.name}: ${d.recordDivision} → ${d.masterDivision}`),
       revertPayload: {
         date: issue.date,
@@ -1457,9 +1466,36 @@ function renderAuditList() {
       )
     ].join('');
 
-    const detailsHtml = (item.details && item.details.length > 0)
-      ? `<ul class="audit-detail-list">${item.details.map(d => `<li>${escapeHtml(d)}</li>`).join('')}</ul>`
-      : '';
+    let detailsHtml = '';
+    if (item.kind === 'master_mismatch') {
+      const liParts = [];
+      if (item.unknownRecords && item.unknownRecords.length > 0) {
+        const uniqNames = [...new Map(item.unknownRecords.map(u => [normName(u.name), u.name])).values()];
+        liParts.push(`<li>Tidak ada / nonaktif di master: ${escapeHtml(uniqNames.slice(0, 6).join(', '))}${uniqNames.length > 6 ? ` +${uniqNames.length - 6} lainnya` : ''}</li>`);
+      }
+      if (item.divisionDiffRecords && item.divisionDiffRecords.length > 0) {
+        item.divisionDiffRecords.forEach(d => {
+          liParts.push(`
+            <li class="audit-div-diff-row">
+              <span><strong>${escapeHtml(d.name)}</strong> (record: <code>${escapeHtml(d.recordDivision)}</code> → master: <code>${escapeHtml(d.masterDivision)}</code>)</span>
+              <button type="button" class="btn btn-primary btn-xs audit-migrate-one-btn"
+                data-issue-id="${escapeHtml(item.id)}"
+                data-emp-name="${escapeHtml(d.name)}"
+                title="Migrasikan divisi ${escapeHtml(d.name)} ke ${escapeHtml(d.masterDivision)} mengikuti Master Data">
+                🔄 Migrasikan ke ${escapeHtml(d.masterDivision)}
+              </button>
+            </li>
+          `);
+        });
+      }
+      const otherDetails = (item.details || []).filter(t => t.startsWith('Status tidak dikenal:'));
+      otherDetails.forEach(t => liParts.push(`<li>${escapeHtml(t)}</li>`));
+      if (liParts.length > 0) {
+        detailsHtml = `<ul class="audit-detail-list">${liParts.join('')}</ul>`;
+      }
+    } else if (item.details && item.details.length > 0) {
+      detailsHtml = `<ul class="audit-detail-list">${item.details.map(d => `<li>${escapeHtml(d)}</li>`).join('')}</ul>`;
+    }
 
     let actionBarHtml = '';
     if (item.kind === 'missing_division') {
@@ -1549,6 +1585,13 @@ function renderAuditList() {
     btn.onclick = () => {
       const issue = issueById.get(btn.dataset.issueId);
       if (issue) handleAutofixMissing(issue, 'absent_all', getSelectedGroup(issue.id), btn);
+    };
+  });
+
+  listEl.querySelectorAll('.audit-migrate-one-btn').forEach(btn => {
+    btn.onclick = () => {
+      const issue = issueById.get(btn.dataset.issueId);
+      if (issue) handleFixMasterSyncDivision(issue, btn, btn.dataset.empName);
     };
   });
 
