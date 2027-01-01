@@ -1,4 +1,4 @@
-import { api, clearApiCache } from './api.js?v=20270101j';
+import { api, clearApiCache } from './api.js?v=20270101k';
 import { CONFIG } from './config.js';
 import { hasRole, getCurrentUser } from './auth.js';
 import { getAvailableYears, getCurrentAcademicYear, loadKaryawanData } from './data-loader.js';
@@ -52,12 +52,14 @@ function updateIgnoredTabBadge() {
   const yearLabel = document.getElementById('audit-year')?.value || '';
   const unkCnt = getIgnoredUnknowns().filter(x => !yearLabel || x.yearLabel === yearLabel).length;
   const issCnt = getIgnoredIssues().filter(x => !yearLabel || x.yearLabel === yearLabel).length;
-  const badge = document.getElementById('audit-ignored-tab-count');
-  if (badge) badge.textContent = String(unkCnt + issCnt);
+  const badgeIss = document.getElementById('audit-ignored-tab-count');
+  const badgeMaster = document.getElementById('audit-ignored-master-tab-count');
+  if (badgeIss) badgeIss.textContent = String(issCnt);
+  if (badgeMaster) badgeMaster.textContent = String(unkCnt);
 }
 
-function makeIgnoreKey(yearLabel, presensiType, name) {
-  return `${yearLabel || ''}|${presensiType || ''}|${normName(name)}`;
+function makeIgnoreKey(yearLabel, presensiType, name, date = '*') {
+  return `${yearLabel || ''}|${presensiType || ''}|${normName(name)}|${date || '*'}`;
 }
 
 export function getIgnoredUnknowns() {
@@ -336,8 +338,15 @@ export function runAuditAnalysis({
 
         if (masterList.length > 0) {
           if (!masterEntry) {
-            const igKey = makeIgnoreKey(academicYear || r.academic_year || '', pType, r.employee_name);
-            const isIgnored = ignoredUnknownKeys && ignoredUnknownKeys.has(igKey);
+            const yr = academicYear || r.academic_year || '';
+            const igDateKey = makeIgnoreKey(yr, pType, r.employee_name, date);
+            const igAllKey = makeIgnoreKey(yr, pType, r.employee_name, '*');
+            const igLegacyKey = `${yr}|${pType}|${normName(r.employee_name)}`;
+            const isIgnored = ignoredUnknownKeys && (
+              ignoredUnknownKeys.has(igDateKey) ||
+              ignoredUnknownKeys.has(igAllKey) ||
+              ignoredUnknownKeys.has(igLegacyKey)
+            );
             if (!isIgnored) {
               unknownRecords.push({
                 record: r,
@@ -816,6 +825,7 @@ export async function loadAudit(forceFresh = false) {
     renderAuditSummary(summary);
     updateSidebarBadge(summary);
     renderIgnoredTab();
+    renderIgnoredMasterTab();
     renderAuditList();
     renderAuditHistory();
     updateIgnoredTabBadge();
@@ -1190,22 +1200,20 @@ function renderIgnoredTab() {
   if (!container) return;
   const yearLabel = document.getElementById('audit-year')?.value || '';
   const ignoredIssues = getIgnoredIssues().filter(x => !yearLabel || x.yearLabel === yearLabel);
-  const ignoredUnknowns = getIgnoredUnknowns().filter(x => !yearLabel || x.yearLabel === yearLabel);
-  const total = ignoredIssues.length + ignoredUnknowns.length;
 
-  if (!total) {
-    container.innerHTML = '<div class="audit-empty">Belum ada data atau peringatan yang diabaikan pada tahun ajaran ini. Klik tombol <strong>🙈 Abaikan</strong> pada temuan audit jika ingin mengabaikannya sementara.</div>';
+  if (!ignoredIssues.length) {
+    container.innerHTML = '<div class="audit-empty">Belum ada peringatan tanggal/jenjang yang diabaikan pada tahun ajaran ini.</div>';
     return;
   }
 
   const toolbar = `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-      <span class="muted" style="font-size:12.5px">Total <strong>${total}</strong> item diabaikan (${ignoredIssues.length} peringatan tanggal/jenjang, ${ignoredUnknowns.length} nama Master Data)</span>
-      <button type="button" id="audit-restore-all-ignored" class="btn btn-secondary btn-sm">♻️ Aktifkan Kembali Semua</button>
+      <span class="muted" style="font-size:12.5px">Total <strong>${ignoredIssues.length}</strong> peringatan tanggal/jenjang diabaikan</span>
+      <button type="button" id="audit-restore-all-issues" class="btn btn-secondary btn-sm">♻️ Aktifkan Kembali Semua</button>
     </div>
   `;
 
-  const issueCards = ignoredIssues.map(item => `
+  container.innerHTML = toolbar + ignoredIssues.map(item => `
     <div class="audit-card audit-history-reverted">
       <div class="audit-card-top">
         <div class="audit-card-meta">
@@ -1220,23 +1228,6 @@ function renderIgnoredTab() {
       <div class="muted" style="font-size:12px">Diabaikan pada ${escapeHtml(formatDateTimeID(item.ignoredAt))}</div>
     </div>
   `).join('');
-
-  const unknownCards = ignoredUnknowns.map(item => `
-    <div class="audit-card audit-history-reverted">
-      <div class="audit-card-top">
-        <div class="audit-card-meta">
-          <span class="audit-badge audit-badge-reverted">Master Data</span>
-          <span class="audit-type-tag">${escapeHtml(item.presensiLabel || item.presensiType)}</span>
-          <span class="audit-kind-tag">${escapeHtml(item.yearLabel || '')}</span>
-        </div>
-        <button type="button" class="btn btn-primary btn-sm audit-reactivate-unknown-btn" data-key="${escapeHtml(item.key)}">♻️ Aktifkan Kembali</button>
-      </div>
-      <div class="audit-card-title">Nama diabaikan: ${escapeHtml(item.name)}</div>
-      <div class="muted" style="font-size:12px">Diabaikan pada ${escapeHtml(formatDateTimeID(item.ignoredAt))} • Berlaku di semua tanggal kategori ini</div>
-    </div>
-  `).join('');
-
-  container.innerHTML = toolbar + issueCards + unknownCards;
 
   container.querySelectorAll('.audit-reactivate-issue-btn').forEach(btn => {
     btn.onclick = async () => {
@@ -1256,6 +1247,63 @@ function renderIgnoredTab() {
     };
   });
 
+  const restoreAllBtn = container.querySelector('#audit-restore-all-issues');
+  if (restoreAllBtn) {
+    restoreAllBtn.onclick = async () => {
+      if (!confirm(`Aktifkan kembali seluruh ${ignoredIssues.length} peringatan yang diabaikan pada tahun ajaran ini?`)) return;
+      const prevIssues = [...ignoredIssues];
+      saveIgnoredIssues(getIgnoredIssues().filter(x => yearLabel && x.yearLabel !== yearLabel));
+      recordAuditAction({
+        actionType: 'unignore_bulk',
+        label: 'Aktifkan Semua Peringatan',
+        summary: `${yearLabel || 'Semua'} • ${prevIssues.length} peringatan diaktifkan kembali`,
+        details: prevIssues.slice(0, 5).map(x => x.summary || x.kindLabel),
+        revertPayload: { restoredIssues: prevIssues, restoredUnknowns: [] }
+      });
+      await loadAudit(false);
+      showAuditToast(`♻️ Seluruh ${prevIssues.length} peringatan diaktifkan kembali.`);
+    };
+  }
+}
+
+function renderIgnoredMasterTab() {
+  const container = document.getElementById('audit-ignored-master-list');
+  if (!container) return;
+  const yearLabel = document.getElementById('audit-year')?.value || '';
+  const ignoredUnknowns = getIgnoredUnknowns().filter(x => !yearLabel || x.yearLabel === yearLabel);
+
+  if (!ignoredUnknowns.length) {
+    container.innerHTML = '<div class="audit-empty">Belum ada data master yang diabaikan pada tahun ajaran ini. Di kartu peringatan Master Data, Anda bisa memilih <strong>Abaikan Tanggal Ini</strong> (hanya 1 tanggal) atau <strong>Abaikan Semua Tanggal</strong>.</div>';
+    return;
+  }
+
+  const toolbar = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <span class="muted" style="font-size:12.5px">Total <strong>${ignoredUnknowns.length}</strong> entri Master Data diabaikan</span>
+      <button type="button" id="audit-restore-all-master" class="btn btn-secondary btn-sm">♻️ Aktifkan Kembali Semua</button>
+    </div>
+  `;
+
+  container.innerHTML = toolbar + ignoredUnknowns.map(item => {
+    const scopeLabel = item.date && item.date !== '*'
+      ? `Hanya tanggal ${formatDateID(item.date)}`
+      : 'Semua tanggal di tahun ajaran ini';
+    return `
+      <div class="audit-card audit-history-reverted">
+        <div class="audit-card-top">
+          <div class="audit-card-meta">
+            <span class="audit-badge audit-badge-reverted">Master Data</span>
+            <span class="audit-kind-tag">${escapeHtml(scopeLabel)}</span>
+            <span class="audit-type-tag">${escapeHtml(item.presensiLabel || item.presensiType)}</span>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm audit-reactivate-unknown-btn" data-key="${escapeHtml(item.key)}">♻️ Aktifkan Kembali</button>
+        </div>
+        <div class="audit-card-title">Nama diabaikan: ${escapeHtml(item.name)}</div>
+        <div class="muted" style="font-size:12px">Diabaikan pada ${escapeHtml(formatDateTimeID(item.ignoredAt))} • Tahun Ajaran ${escapeHtml(item.yearLabel || '')}</div>
+      </div>
+    `;
+  }).join('');
+
   container.querySelectorAll('.audit-reactivate-unknown-btn').forEach(btn => {
     btn.onclick = async () => {
       const target = getIgnoredUnknowns().find(x => x.key === btn.dataset.key);
@@ -1274,23 +1322,21 @@ function renderIgnoredTab() {
     };
   });
 
-  const restoreAllBtn = container.querySelector('#audit-restore-all-ignored');
+  const restoreAllBtn = container.querySelector('#audit-restore-all-master');
   if (restoreAllBtn) {
     restoreAllBtn.onclick = async () => {
-      if (!confirm(`Aktifkan kembali seluruh ${total} item yang diabaikan pada tahun ajaran ini?`)) return;
-      const prevIssues = [...ignoredIssues];
+      if (!confirm(`Aktifkan kembali seluruh ${ignoredUnknowns.length} entri Master Data yang diabaikan pada tahun ajaran ini?`)) return;
       const prevUnknowns = [...ignoredUnknowns];
-      saveIgnoredIssues(getIgnoredIssues().filter(x => yearLabel && x.yearLabel !== yearLabel));
       clearIgnoredUnknownsForYear(yearLabel);
       recordAuditAction({
         actionType: 'unignore_bulk',
-        label: 'Aktifkan Semua Diabaikan',
-        summary: `${yearLabel || 'Semua'} • ${total} item diaktifkan kembali`,
-        details: [`${prevIssues.length} peringatan tanggal/jenjang & ${prevUnknowns.length} nama Master Data`],
-        revertPayload: { restoredIssues: prevIssues, restoredUnknowns: prevUnknowns }
+        label: 'Aktifkan Semua Master Data',
+        summary: `${yearLabel || 'Semua'} • ${prevUnknowns.length} entri Master Data diaktifkan kembali`,
+        details: prevUnknowns.slice(0, 5).map(x => x.name),
+        revertPayload: { restoredIssues: [], restoredUnknowns: prevUnknowns }
       });
       await loadAudit(false);
-      showAuditToast(`♻️ Seluruh ${total} item diaktifkan kembali di Data Audit.`);
+      showAuditToast(`♻️ Seluruh ${prevUnknowns.length} entri Master Data diaktifkan kembali.`);
     };
   }
 }
@@ -1341,7 +1387,7 @@ async function handleIgnoreIssue(issue, specificGroup = null) {
   showAuditToast(`🙈 Peringatan diabaikan (${entries.map(e => e.group !== '*' ? e.group : e.kindLabel).join(', ')}). Bisa diaktifkan kembali di tab "Data Diabaikan".`);
 }
 
-async function handleIgnoreUnknowns(issue, specificName = null) {
+async function handleIgnoreUnknowns(issue, specificName = null, scope = 'date') {
   const yearLabel = document.getElementById('audit-year')?.value || auditCurrentYearObj?.label || '';
   const unknowns = issue.unknownRecords || [];
   if (!unknowns.length) return;
@@ -1356,25 +1402,29 @@ async function handleIgnoreUnknowns(issue, specificName = null) {
     : [...uniqueMap.values()];
   if (!targets.length) return;
 
+  const dateScope = scope === 'all' ? '*' : issue.date;
+  const scopeText = scope === 'all' ? 'semua tanggal' : `tanggal ${formatDateID(issue.date)} saja`;
+
   const newEntries = targets.map(u => ({
-    key: makeIgnoreKey(yearLabel, issue.presensiType, u.name),
+    key: makeIgnoreKey(yearLabel, issue.presensiType, u.name, dateScope),
     yearLabel,
     presensiType: issue.presensiType,
     presensiLabel: issue.presensiLabel,
+    date: dateScope,
     name: u.name,
     ignoredAt: new Date().toISOString()
   }));
   addIgnoredUnknowns(newEntries);
   recordAuditAction({
     actionType: 'ignore_unknown',
-    label: 'Abaikan Master Data',
-    summary: `${yearLabel} • ${issue.presensiLabel} • ${targets.map(t => t.name).join(', ')}`,
-    details: targets.map(t => `Diabaikan: ${t.name}`),
+    label: scope === 'all' ? 'Abaikan Master (Semua Tgl)' : 'Abaikan Master (1 Tgl)',
+    summary: `${yearLabel} • ${issue.presensiLabel} • ${targets.map(t => t.name).join(', ')} (${scopeText})`,
+    details: targets.map(t => `Diabaikan (${scopeText}): ${t.name}`),
     revertPayload: { keys: newEntries.map(e => e.key), entries: newEntries }
   });
 
   await loadAudit(false);
-  showAuditToast(`🙈 ${targets.length} nama diabaikan dari peringatan Master Data (${targets.map(t => t.name).slice(0, 3).join(', ')}${targets.length > 3 ? ` +${targets.length - 3}` : ''}). Bisa dipulihkan kapan saja.`);
+  showAuditToast(`🙈 ${targets.length} nama diabaikan untuk ${scopeText}. Kelola di tab "Abaikan Master Data".`);
 }
 
 function renderAuditList() {
@@ -1448,7 +1498,8 @@ function renderAuditList() {
           </select>`);
         }
         btns.push(`<button class="btn btn-secondary btn-sm audit-fix-add-master" data-issue-id="${escapeHtml(item.id)}">➕ Tambah/Aktifkan ke Master (${uniqUnknowns.length})</button>`);
-        btns.push(`<button class="btn btn-text btn-sm audit-fix-ignore-unknown" data-issue-id="${escapeHtml(item.id)}" title="Abaikan peringatan nama ini di semua tanggal pada tahun ajaran ini">🙈 Abaikan</button>`);
+        btns.push(`<button class="btn btn-text btn-sm audit-fix-ignore-unknown" data-issue-id="${escapeHtml(item.id)}" data-scope="date" title="Abaikan nama ini hanya pada tanggal ${escapeHtml(formatDateID(item.date))} (tanggal lain tetap diperiksa)">🙈 Abaikan Tanggal Ini</button>`);
+        btns.push(`<button class="btn btn-text btn-sm audit-fix-ignore-unknown" data-issue-id="${escapeHtml(item.id)}" data-scope="all" title="Abaikan nama ini di semua tanggal pada kategori ini">🙈 Abaikan Semua Tanggal</button>`);
       }
       if (btns.length > 0) {
         actionBarHtml = `<div class="audit-fix-bar">${btns.join('')}</div>`;
@@ -1521,7 +1572,7 @@ function renderAuditList() {
       if (!issue) return;
       const sel = listEl.querySelector(`.audit-unknown-select[data-issue-id="${CSS.escape(issue.id)}"]`);
       const targetName = (sel && sel.value !== '__ALL__') ? sel.value : null;
-      handleIgnoreUnknowns(issue, targetName);
+      handleIgnoreUnknowns(issue, targetName, btn.dataset.scope || 'date');
     };
   });
 
@@ -1576,17 +1627,20 @@ function exportAuditCSV() {
 
 
 function switchAuditTab(tabName) {
-  activeAuditTab = ['issues', 'ignored', 'history'].includes(tabName) ? tabName : 'issues';
+  activeAuditTab = ['issues', 'ignored', 'ignored-master', 'history'].includes(tabName) ? tabName : 'issues';
   document.querySelectorAll('.audit-subtab').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.auditTab === activeAuditTab);
   });
   const issuesPane = document.getElementById('audit-pane-issues');
   const ignoredPane = document.getElementById('audit-pane-ignored');
+  const ignoredMasterPane = document.getElementById('audit-pane-ignored-master');
   const historyPane = document.getElementById('audit-pane-history');
   if (issuesPane) issuesPane.classList.toggle('hidden', activeAuditTab !== 'issues');
   if (ignoredPane) ignoredPane.classList.toggle('hidden', activeAuditTab !== 'ignored');
+  if (ignoredMasterPane) ignoredMasterPane.classList.toggle('hidden', activeAuditTab !== 'ignored-master');
   if (historyPane) historyPane.classList.toggle('hidden', activeAuditTab !== 'history');
   if (activeAuditTab === 'ignored') renderIgnoredTab();
+  if (activeAuditTab === 'ignored-master') renderIgnoredMasterTab();
   if (activeAuditTab === 'history') renderAuditHistory();
 }
 

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" type="image/png" href="./LogoSKK.png" />
   <title>Pastoral Hub SKKKR</title>
-  <link rel="stylesheet" href="./css/style.css?v=20270101j" />
+  <link rel="stylesheet" href="./css/style.css?v=20270101k" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -1052,7 +1052,8 @@
 
           <div class="audit-subtabs">
             <button type="button" class="audit-subtab active" data-audit-tab="issues">🔍 Temuan Audit</button>
-            <button type="button" class="audit-subtab" data-audit-tab="ignored">🙈 Data Diabaikan <span id="audit-ignored-tab-count" class="audit-subtab-count">0</span></button>
+            <button type="button" class="audit-subtab" data-audit-tab="ignored">🙈 Peringatan Diabaikan <span id="audit-ignored-tab-count" class="audit-subtab-count">0</span></button>
+            <button type="button" class="audit-subtab" data-audit-tab="ignored-master">👤 Abaikan Master Data <span id="audit-ignored-master-tab-count" class="audit-subtab-count">0</span></button>
             <button type="button" class="audit-subtab" data-audit-tab="history">🕘 Riwayat Aksi &amp; Revert <span id="audit-history-tab-count" class="audit-subtab-count">0</span></button>
           </div>
 
@@ -1083,6 +1084,10 @@
             <div id="audit-ignored-list" class="audit-list"></div>
           </div>
 
+          <div id="audit-pane-ignored-master" class="hidden">
+            <div id="audit-ignored-master-list" class="audit-list"></div>
+          </div>
+
           <div id="audit-pane-history" class="hidden">
             <div id="audit-history-list" class="audit-list"></div>
           </div>
@@ -1095,7 +1100,7 @@
   <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-  <script type="module" src="./js/app.js?v=20270101j"></script>
+  <script type="module" src="./js/app.js?v=20270101k"></script>
 </body>
 </html>
 
