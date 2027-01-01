@@ -1,4 +1,4 @@
-import { api, clearApiCache } from './api.js?v=20270101f';
+import { api, clearApiCache } from './api.js';
 import { CONFIG } from './config.js';
 import { hasRole, getCurrentUser } from './auth.js';
 import { getAvailableYears, getCurrentAcademicYear, loadKaryawanData } from './data-loader.js';
@@ -347,12 +347,15 @@ export function runAuditAnalysis({
         for (const grp of expectedGroupNames) {
           const members = expectedGroups.get(grp);
           const recSet = recordedByGroup.get(grp) || new Set();
-          const matchedCount = members.filter(m => recSet.has(m.norm)).length;
+          const matchedCount = Math.max(
+            members.filter(m => recSet.has(m.norm)).length,
+            recSet.size
+          );
 
           if (matchedCount === 0) {
             missingGroups.push({ group: grp, recorded: 0, total: members.length });
           } else {
-            recordedGroups.push({ group: grp, recorded: matchedCount, total: members.length });
+            recordedGroups.push({ group: grp, recorded: Math.min(matchedCount, members.length), total: members.length });
           }
         }
 
@@ -511,20 +514,22 @@ export function buildAutofillRecords({
     };
   }
 
-  // mode === 'nearest_prev': for each target group, find nearest previous date (< targetDate)
-  // in the same presensiType where that group has >= 1 record
+  // mode === 'nearest_prev': for each target group, find nearest previous date (< targetDate);
+  // if none exists before targetDate (e.g. early semester date like 16/10), fall back to nearest next date (> targetDate)
   const masterByNorm = new Map(masterList.map(m => [normName(m.name), normGroup(m.division) || 'Tanpa Divisi']));
   const prevByGroupDate = new Map(); // group -> Map(date -> Map(normName -> record))
+  const nextByGroupDate = new Map(); // group -> Map(date -> Map(normName -> record))
 
   for (const r of allRecords) {
     if ((r.presensi_type || 'renungan_harian') !== presensiType) continue;
     const d = String(r.attendance_date || '').slice(0, 10);
-    if (!d || d >= targetDate) continue;
+    if (!d || d === targetDate) continue;
     const nn = normName(r.employee_name);
     const grp = masterByNorm.get(nn) || normGroup(r.employee_division) || 'Tanpa Divisi';
     if (!groupSet.has(grp)) continue;
-    if (!prevByGroupDate.has(grp)) prevByGroupDate.set(grp, new Map());
-    const dMap = prevByGroupDate.get(grp);
+    const bucket = d < targetDate ? prevByGroupDate : nextByGroupDate;
+    if (!bucket.has(grp)) bucket.set(grp, new Map());
+    const dMap = bucket.get(grp);
     if (!dMap.has(d)) dMap.set(d, new Map());
     dMap.get(d).set(nn, r);
   }
@@ -534,14 +539,22 @@ export function buildAutofillRecords({
   const missingPrevGroups = [];
 
   for (const grp of groupSet) {
-    const dMap = prevByGroupDate.get(grp);
-    if (!dMap || dMap.size === 0) {
+    const prevMap = prevByGroupDate.get(grp);
+    const nextMap = nextByGroupDate.get(grp);
+    let nearestDate = null;
+    let prevRecsMap = null;
+    if (prevMap && prevMap.size > 0) {
+      nearestDate = [...prevMap.keys()].sort((a, b) => b.localeCompare(a))[0];
+      prevRecsMap = prevMap.get(nearestDate);
+      sourceByGroup[grp] = nearestDate;
+    } else if (nextMap && nextMap.size > 0) {
+      nearestDate = [...nextMap.keys()].sort((a, b) => a.localeCompare(b))[0];
+      prevRecsMap = nextMap.get(nearestDate);
+      sourceByGroup[grp] = `${nearestDate} (terdekat setelahnya)`;
+    } else {
       missingPrevGroups.push(grp);
       continue;
     }
-    const nearestDate = [...dMap.keys()].sort((a, b) => b.localeCompare(a))[0];
-    const prevRecsMap = dMap.get(nearestDate);
-    sourceByGroup[grp] = nearestDate;
 
     // Determine fallback majority status on nearestDate for any member not present then
     const statusFreq = {};
@@ -583,11 +596,11 @@ function updateSidebarBadge(summary) {
   }
 }
 
-async function fetchAndAnalyze({ yearLabel, typeFilter, startDate, endDate }) {
+async function fetchAndAnalyze({ yearLabel, typeFilter, startDate, endDate, forceFresh = false }) {
   const yearObj = auditYears.find(y => y.label === yearLabel) || auditYears[0];
   auditCurrentYearObj = yearObj || null;
 
-  const attParams = { academicYear: yearLabel };
+  const attParams = { academicYear: yearLabel, _noCache: forceFresh };
   if (startDate) attParams.startDate = startDate;
   if (endDate) attParams.endDate = endDate;
   if (typeFilter && typeFilter !== 'all') attParams.presensiType = typeFilter;
@@ -748,7 +761,7 @@ export async function loadAudit(forceFresh = false) {
     const startDate = document.getElementById('audit-start-date')?.value || '';
     const endDate = document.getElementById('audit-end-date')?.value || '';
 
-    const { issues, summary } = await fetchAndAnalyze({ yearLabel, typeFilter, startDate, endDate });
+    const { issues, summary } = await fetchAndAnalyze({ yearLabel, typeFilter, startDate, endDate, forceFresh });
     auditIssues = issues;
     auditSummary = summary;
 
@@ -827,10 +840,10 @@ async function handleAutofixMissing(issue, mode, specificGroup = null, btnEl = n
   const masterList = auditMasterByType[issue.presensiType] || [];
   let sourceRecords = auditRecordsCache;
 
-  // If user filtered date range, fetch full academic year records for nearest-previous lookup
-  if (mode === 'nearest_prev' && document.getElementById('audit-start-date')?.value) {
+  // Always fetch full academic year records for nearest lookup so date/type filters never hide source dates
+  if (mode === 'nearest_prev') {
     try {
-      const fullRecs = await api.getAttendance({ academicYear: yearLabel, presensiType: issue.presensiType });
+      const fullRecs = await api.getAttendance({ academicYear: yearLabel, presensiType: issue.presensiType, _noCache: true });
       if (Array.isArray(fullRecs) && fullRecs.length > 0) sourceRecords = fullRecs;
     } catch { /* fallback to auditRecordsCache */ }
   }

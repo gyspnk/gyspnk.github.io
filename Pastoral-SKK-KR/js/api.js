@@ -11,8 +11,8 @@ function setToken(t) {
 }
 
 /* ===== Read Cache & Request Deduplication (zero mutation impact) ===== */
-const apiGetCache = new Map();
-const inFlightGets = new Map();
+const apiGetCache = (globalThis.__pasApiCache ||= new Map());
+const inFlightGets = (globalThis.__pasInFlightGets ||= new Map());
 
 export function clearApiCache(prefix = '') {
   if (!prefix) {
@@ -551,7 +551,7 @@ const realApi = {
     if (params.academicYear) qs.set('academicYear', params.academicYear);
     if (params.date) qs.set('date', params.date);
     if (params.presensiType) qs.set('presensiType', params.presensiType);
-    const rows = await apiFetch('/api/attendance?' + qs.toString());
+    const rows = await apiFetch('/api/attendance?' + qs.toString(), params._noCache ? { noCache: true } : {});
     if (!Array.isArray(rows)) return rows;
     // Safety net: 1 record per (nama, tanggal, tahun, tipe) — cegah jumlah
     // murid/karyawan terduplikasi di Lihat Presensi/export bila DB punya duplikat
