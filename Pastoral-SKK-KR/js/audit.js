@@ -1,11 +1,14 @@
-import { api, clearApiCache } from './api.js?v=20270101c';
+import { api, clearApiCache } from './api.js?v=20270101d';
 import { CONFIG } from './config.js';
-import { hasRole } from './auth.js';
+import { hasRole, getCurrentUser } from './auth.js';
 import { getAvailableYears, getCurrentAcademicYear, loadKaryawanData } from './data-loader.js';
 
 let auditYears = [];
 let auditIssues = [];
 let auditSummary = null;
+let auditRecordsCache = [];
+let auditMasterByType = {};
+let auditCurrentYearObj = null;
 let auditRunning = false;
 let auditFilterTimer = null;
 
@@ -55,11 +58,6 @@ function getDateRangePreset(days) {
   return { start: fmtLocalDate(start), end: endStr };
 }
 
-/**
- * Normalize /api/presensi-config response:
- * Worker returns Array<{ presensi_type, allowed_days: "1,2,3,4,5" }>,
- * while unit tests may pass { renungan_harian: [1,2,3,4,5] }.
- */
 export function normalizePresensiConfig(raw) {
   const out = {};
   if (Array.isArray(raw)) {
@@ -90,12 +88,8 @@ export function normalizePresensiConfig(raw) {
 
 /**
  * Pure audit analysis engine (100% read-only).
- * Detects:
- * 1. missing_division (critical): On a date where >=1 division/class has input, another active division/class has 0 input.
- * 2. partial_division (warning): Division/class has input on that date, but recorded < active master count.
- * 3. off_schedule (warning): Attendance recorded on a weekday not in allowedDays config.
- * 4. master_mismatch (info): Record name not found in active master list or division differs/empty.
- * 5. duplicate_name (warning): Multiple records for same normalized name on same date & category.
+ * Note: Partial input within a division/class is considered NORMAL (autofilled/selective)
+ * and is NOT flagged as an issue. Only completely uninputted divisions (0/total) are flagged.
  */
 export function runAuditAnalysis({
   records = [],
@@ -109,7 +103,6 @@ export function runAuditAnalysis({
   const statusSet = new Set(validStatuses || CONFIG.ATTENDANCE_STATUSES.map(s => s.value));
   const allowedDaysMap = normalizePresensiConfig(presensiConfig);
 
-  // Group records by (presensiType -> date -> list)
   const byTypeDate = new Map();
   const uniqueDates = new Set();
   const countsByType = {};
@@ -144,16 +137,16 @@ export function runAuditAnalysis({
     const groupNoun = isSiswa ? 'Kelas' : 'Jenjang/Divisi';
 
     const masterList = masterByType[pType] || [];
-    const expectedGroups = new Map(); // groupName -> [{ norm, name }]
+    const expectedGroups = new Map(); // groupName -> [{ norm, name, member }]
     const masterByNorm = new Map();
 
     for (const m of masterList) {
       const grp = normGroup(m.division) || 'Tanpa Divisi';
       const nn = normName(m.name);
       if (!nn) continue;
-      masterByNorm.set(nn, { name: m.name, group: grp });
+      masterByNorm.set(nn, { name: m.name, group: grp, member: m });
       if (!expectedGroups.has(grp)) expectedGroups.set(grp, []);
-      expectedGroups.get(grp).push({ norm: nn, name: m.name });
+      expectedGroups.get(grp).push({ norm: nn, name: m.name, member: m });
     }
 
     const expectedGroupNames = [...expectedGroups.keys()].sort((a, b) => a.localeCompare(b, 'id'));
@@ -170,8 +163,8 @@ export function runAuditAnalysis({
 
       const seenNormCount = new Map();
       const recordedByGroup = new Map(); // group -> Set(norm)
-      const unknownNames = [];
-      const divisionDiffs = [];
+      const unknownRecords = [];
+      const divisionDiffRecords = [];
       const invalidStatusNames = [];
 
       for (const r of dayRecs) {
@@ -191,11 +184,21 @@ export function runAuditAnalysis({
 
         if (masterList.length > 0) {
           if (!masterEntry) {
-            unknownNames.push(r.employee_name);
-          } else if (!recGroup) {
-            divisionDiffs.push(`${r.employee_name} (divisi kosong, master: ${masterEntry.group})`);
-          } else if (recGroup.toLowerCase() !== masterEntry.group.toLowerCase()) {
-            divisionDiffs.push(`${r.employee_name} (record: ${recGroup} vs master: ${masterEntry.group})`);
+            unknownRecords.push({
+              record: r,
+              name: r.employee_name,
+              division: recGroup,
+              position: r.employee_position || '',
+              employmentStatus: r.employee_status || ''
+            });
+          } else if (!recGroup || recGroup.toLowerCase() !== masterEntry.group.toLowerCase()) {
+            divisionDiffRecords.push({
+              record: r,
+              name: r.employee_name,
+              recordDivision: recGroup || '(kosong)',
+              masterDivision: masterEntry.group,
+              masterMember: masterEntry.member
+            });
           }
         }
       }
@@ -214,34 +217,30 @@ export function runAuditAnalysis({
           presensiLabel: meta.label,
           presensiIcon: meta.icon || '📋',
           groupNoun,
+          isSiswa,
           title: `${dupes.length} nama terduplikasi pada hari yang sama`,
           summary: dupes.slice(0, 5).map(([n, c]) => `${n} (${c}x)`).join(', '),
           missingGroups: [],
-          partialGroups: [],
-          completeGroups: [],
+          recordedGroups: [],
           details: dupes.map(([n, c]) => `${n} tercatat ${c} kali`),
           actionDivision: 'all'
         });
       }
 
-      // 2. Missing & partial divisions/classes across active master groups
+      // 2. Missing divisions/classes ONLY (0/total). Partial input is normal and NOT flagged!
       if (expectedGroupNames.length > 0) {
         const missingGroups = [];
-        const partialGroups = [];
-        const completeGroups = [];
+        const recordedGroups = [];
 
         for (const grp of expectedGroupNames) {
           const members = expectedGroups.get(grp);
           const recSet = recordedByGroup.get(grp) || new Set();
           const matchedCount = members.filter(m => recSet.has(m.norm)).length;
-          const missingMembers = members.filter(m => !recSet.has(m.norm)).map(m => m.name);
 
           if (matchedCount === 0) {
-            missingGroups.push({ group: grp, recorded: 0, total: members.length, missingNames: missingMembers });
-          } else if (matchedCount < members.length) {
-            partialGroups.push({ group: grp, recorded: matchedCount, total: members.length, missingNames: missingMembers });
+            missingGroups.push({ group: grp, recorded: 0, total: members.length });
           } else {
-            completeGroups.push({ group: grp, recorded: matchedCount, total: members.length });
+            recordedGroups.push({ group: grp, recorded: matchedCount, total: members.length });
           }
         }
 
@@ -258,37 +257,13 @@ export function runAuditAnalysis({
             presensiLabel: meta.label,
             presensiIcon: meta.icon || '📋',
             groupNoun,
-            title: `${missingGroups.length} dari ${expectedGroupNames.length} ${groupNoun.toLowerCase()} belum ada input`,
+            isSiswa,
+            title: `${missingGroups.length} dari ${expectedGroupNames.length} ${groupNoun.toLowerCase()} belum ada input sama sekali`,
             summary: `Belum diinput: ${missingGroups.map(g => `${g.group} (0/${g.total})`).join(', ')}`,
             missingGroups,
-            partialGroups,
-            completeGroups,
-            details: [
-              ...missingGroups.map(g => `Kosong — ${g.group}: 0/${g.total} belum diinput`),
-              ...partialGroups.map(g => `Parsial — ${g.group}: ${g.recorded}/${g.total} (kurang: ${g.missingNames.slice(0, 4).join(', ')}${g.missingNames.length > 4 ? ` +${g.missingNames.length - 4}` : ''})`)
-            ],
+            recordedGroups,
+            details: missingGroups.map(g => `Kosong — ${g.group}: 0/${g.total} belum diinput`),
             actionDivision: firstMissing
-          });
-        } else if (partialGroups.length > 0) {
-          dateHasIssue = true;
-          const firstPartial = partialGroups[0].group;
-          issues.push({
-            id: `part|${pType}|${date}`,
-            severity: 'warning',
-            kind: 'partial_division',
-            kindLabel: 'Input Belum Lengkap',
-            date,
-            presensiType: pType,
-            presensiLabel: meta.label,
-            presensiIcon: meta.icon || '📋',
-            groupNoun,
-            title: `${partialGroups.length} ${groupNoun.toLowerCase()} terinput sebagian`,
-            summary: partialGroups.map(g => `${g.group} (${g.recorded}/${g.total})`).join(', '),
-            missingGroups: [],
-            partialGroups,
-            completeGroups,
-            details: partialGroups.map(g => `${g.group} (${g.recorded}/${g.total}) — belum diinput: ${g.missingNames.slice(0, 5).join(', ')}${g.missingNames.length > 5 ? ` +${g.missingNames.length - 5} lainnya` : ''}`),
-            actionDivision: firstPartial
           });
         }
       }
@@ -308,28 +283,28 @@ export function runAuditAnalysis({
           presensiLabel: meta.label,
           presensiIcon: meta.icon || '📋',
           groupNoun,
+          isSiswa,
           title: `Input pada hari ${CONFIG.DAY_NAMES[dow]} (${dayRecs.length} record)`,
           summary: `Jadwal aktif ${meta.label}: ${allowedLabels}`,
           missingGroups: [],
-          partialGroups: [],
-          completeGroups: [],
+          recordedGroups: [],
           details: [`Tercatat ${dayRecs.length} record pada hari ${CONFIG.DAY_NAMES[dow]}, sementara hari yang diizinkan adalah: ${allowedLabels}.`],
           actionDivision: 'all'
         });
       }
 
-      // 4. Master data mismatch or invalid status
-      if (unknownNames.length > 0 || divisionDiffs.length > 0 || invalidStatusNames.length > 0) {
+      // 4. Master data mismatch (with actionable payloads for 1-click fixes)
+      if (unknownRecords.length > 0 || divisionDiffRecords.length > 0 || invalidStatusNames.length > 0) {
         const parts = [];
         const details = [];
-        if (unknownNames.length > 0) {
-          parts.push(`${unknownNames.length} tidak di master aktif`);
-          details.push(`Tidak ada / nonaktif di master: ${unknownNames.slice(0, 6).join(', ')}${unknownNames.length > 6 ? ` +${unknownNames.length - 6} lainnya` : ''}`);
+        if (unknownRecords.length > 0) {
+          parts.push(`${unknownRecords.length} tidak di master aktif`);
+          details.push(`Tidak ada / nonaktif di master: ${unknownRecords.slice(0, 6).map(u => u.name).join(', ')}${unknownRecords.length > 6 ? ` +${unknownRecords.length - 6} lainnya` : ''}`);
         }
-        if (divisionDiffs.length > 0) {
-          parts.push(`${divisionDiffs.length} divisi berbeda/kosong`);
-          details.push(...divisionDiffs.slice(0, 6));
-          if (divisionDiffs.length > 6) details.push(`+${divisionDiffs.length - 6} lainnya`);
+        if (divisionDiffRecords.length > 0) {
+          parts.push(`${divisionDiffRecords.length} divisi berbeda/kosong`);
+          details.push(...divisionDiffRecords.slice(0, 6).map(d => `${d.name} (record: ${d.recordDivision} → master: ${d.masterDivision})`));
+          if (divisionDiffRecords.length > 6) details.push(`+${divisionDiffRecords.length - 6} lainnya`);
         }
         if (invalidStatusNames.length > 0) {
           parts.push(`${invalidStatusNames.length} status tidak standar`);
@@ -345,12 +320,14 @@ export function runAuditAnalysis({
           presensiLabel: meta.label,
           presensiIcon: meta.icon || '📋',
           groupNoun,
+          isSiswa,
           title: `Ketidaksesuaian master data (${parts.join(', ')})`,
           summary: parts.join(' • '),
           missingGroups: [],
-          partialGroups: [],
-          completeGroups: [],
+          recordedGroups: [],
           details,
+          unknownRecords,
+          divisionDiffRecords,
           actionDivision: 'all'
         });
       }
@@ -389,6 +366,98 @@ export function runAuditAnalysis({
   };
 }
 
+/**
+ * Pure helper: build autofill attendance records for target missing groups on `targetDate`.
+ * mode = 'nearest_prev' | 'absent_all'
+ */
+export function buildAutofillRecords({
+  mode,
+  targetDate,
+  presensiType,
+  targetGroups,
+  masterList = [],
+  allRecords = []
+}) {
+  const groupSet = new Set(targetGroups.map(g => normGroup(g)));
+  const targetMembers = masterList.filter(m => groupSet.has(normGroup(m.division) || 'Tanpa Divisi'));
+  if (!targetMembers.length) {
+    return { records: [], sourceByGroup: {}, missingPrevGroups: [...groupSet] };
+  }
+
+  if (mode === 'absent_all') {
+    return {
+      records: targetMembers.map(m => ({
+        employee_name: m.name,
+        employee_position: m.position || '',
+        employee_division: m.division || '',
+        employee_status: m.status || '',
+        status: 'tidak_hadir_tk',
+        notes: 'Otomatis: tidak hadir (Autofix Data Audit)'
+      })),
+      sourceByGroup: {},
+      missingPrevGroups: []
+    };
+  }
+
+  // mode === 'nearest_prev': for each target group, find nearest previous date (< targetDate)
+  // in the same presensiType where that group has >= 1 record
+  const masterByNorm = new Map(masterList.map(m => [normName(m.name), normGroup(m.division) || 'Tanpa Divisi']));
+  const prevByGroupDate = new Map(); // group -> Map(date -> Map(normName -> record))
+
+  for (const r of allRecords) {
+    if ((r.presensi_type || 'renungan_harian') !== presensiType) continue;
+    const d = String(r.attendance_date || '').slice(0, 10);
+    if (!d || d >= targetDate) continue;
+    const nn = normName(r.employee_name);
+    const grp = masterByNorm.get(nn) || normGroup(r.employee_division) || 'Tanpa Divisi';
+    if (!groupSet.has(grp)) continue;
+    if (!prevByGroupDate.has(grp)) prevByGroupDate.set(grp, new Map());
+    const dMap = prevByGroupDate.get(grp);
+    if (!dMap.has(d)) dMap.set(d, new Map());
+    dMap.get(d).set(nn, r);
+  }
+
+  const outRecords = [];
+  const sourceByGroup = {};
+  const missingPrevGroups = [];
+
+  for (const grp of groupSet) {
+    const dMap = prevByGroupDate.get(grp);
+    if (!dMap || dMap.size === 0) {
+      missingPrevGroups.push(grp);
+      continue;
+    }
+    const nearestDate = [...dMap.keys()].sort((a, b) => b.localeCompare(a))[0];
+    const prevRecsMap = dMap.get(nearestDate);
+    sourceByGroup[grp] = nearestDate;
+
+    // Determine fallback majority status on nearestDate for any member not present then
+    const statusFreq = {};
+    for (const pr of prevRecsMap.values()) {
+      const st = pr.status || 'hadir';
+      statusFreq[st] = (statusFreq[st] || 0) + 1;
+    }
+    const fallbackStatus = Object.entries(statusFreq).sort((a, b) => b[1] - a[1])[0]?.[0] || 'hadir';
+
+    const membersInGrp = targetMembers.filter(m => (normGroup(m.division) || 'Tanpa Divisi') === grp);
+    for (const m of membersInGrp) {
+      const prev = prevRecsMap.get(normName(m.name));
+      outRecords.push({
+        employee_name: m.name,
+        employee_position: m.position || '',
+        employee_division: m.division || '',
+        employee_status: m.status || '',
+        status: prev?.status || fallbackStatus,
+        notes: prev?.notes
+          ? `${prev.notes} (Autofill dari ${nearestDate})`
+          : `Autofill dari ${nearestDate} (Data Audit)`
+      });
+    }
+  }
+
+  return { records: outRecords, sourceByGroup, missingPrevGroups };
+}
+
 function updateSidebarBadge(summary) {
   const badge = document.getElementById('audit-nav-badge');
   if (!badge) return;
@@ -404,6 +473,7 @@ function updateSidebarBadge(summary) {
 
 async function fetchAndAnalyze({ yearLabel, typeFilter, startDate, endDate }) {
   const yearObj = auditYears.find(y => y.label === yearLabel) || auditYears[0];
+  auditCurrentYearObj = yearObj || null;
 
   const attParams = { academicYear: yearLabel };
   if (startDate) attParams.startDate = startDate;
@@ -416,8 +486,8 @@ async function fetchAndAnalyze({ yearLabel, typeFilter, startDate, endDate }) {
   ]);
 
   const records = Array.isArray(recordsRaw) ? recordsRaw : [];
+  auditRecordsCache = records;
 
-  // Collect all presensi types to load master data for: configured + any type present in records
   const typeKeysSet = new Set();
   if (typeFilter && typeFilter !== 'all') {
     typeKeysSet.add(typeFilter);
@@ -435,6 +505,7 @@ async function fetchAndAnalyze({ yearLabel, typeFilter, startDate, endDate }) {
   typeKeys.forEach((tKey, idx) => {
     masterByType[tKey] = masterLists[idx] || [];
   });
+  auditMasterByType = masterByType;
 
   return runAuditAnalysis({
     records,
@@ -450,7 +521,6 @@ export async function refreshAuditBadge() {
     if (!auditYears.length) auditYears = await getAvailableYears();
     const curYear = getCurrentAcademicYear(auditYears);
     if (!curYear) return;
-    // Scan full current academic year so holiday gaps never hide real issues
     const { summary } = await fetchAndAnalyze({
       yearLabel: curYear.label,
       typeFilter: 'all',
@@ -497,7 +567,6 @@ export async function initAudit() {
 
   populateAuditTypeDropdown();
 
-  // Default to full academic year ("Semua") so real inconsistencies are immediately detected
   const startInput = document.getElementById('audit-start-date');
   const endInput = document.getElementById('audit-end-date');
   if (startInput) startInput.value = '';
@@ -571,7 +640,7 @@ export async function loadAudit(forceFresh = false) {
       const spanInfo = summary.minDate && summary.maxDate
         ? ` • Rentang data: ${formatDateID(summary.minDate)} s/d ${formatDateID(summary.maxDate)}`
         : '';
-      statusEl.textContent = `Terakhir dipindai: ${new Date().toLocaleTimeString('id-ID')} • ${summary.totalRecords.toLocaleString('id-ID')} record presensi dianalisis${spanInfo} (mode baca saja — data aman).`;
+      statusEl.textContent = `Terakhir dipindai: ${new Date().toLocaleTimeString('id-ID')} • ${summary.totalRecords.toLocaleString('id-ID')} record presensi dianalisis${spanInfo} (parsial dianggap normal).`;
     }
   } catch (err) {
     if (listEl) listEl.innerHTML = `<div class="audit-empty audit-error">Gagal memuat audit data: ${escapeHtml(err.message)}</div>`;
@@ -616,6 +685,226 @@ function getFilteredIssues() {
   });
 }
 
+function showAuditToast(msg, isError = false) {
+  const statusEl = document.getElementById('audit-status-bar');
+  if (!statusEl) return;
+  statusEl.innerHTML = `<span class="${isError ? 'audit-toast-err' : 'audit-toast-ok'}">${escapeHtml(msg)}</span>`;
+}
+
+async function handleAutofixMissing(issue, mode, specificGroup = null, btnEl = null) {
+  const user = getCurrentUser();
+  const yearLabel = document.getElementById('audit-year')?.value || auditCurrentYearObj?.label || '';
+  if (!user || !yearLabel) return;
+
+  const targetGroups = specificGroup
+    ? [specificGroup]
+    : (issue.missingGroups || []).map(g => g.group);
+  if (!targetGroups.length) return;
+
+  const masterList = auditMasterByType[issue.presensiType] || [];
+  let sourceRecords = auditRecordsCache;
+
+  // If user filtered date range, fetch full academic year records for nearest-previous lookup
+  if (mode === 'nearest_prev' && document.getElementById('audit-start-date')?.value) {
+    try {
+      const fullRecs = await api.getAttendance({ academicYear: yearLabel, presensiType: issue.presensiType });
+      if (Array.isArray(fullRecs) && fullRecs.length > 0) sourceRecords = fullRecs;
+    } catch { /* fallback to auditRecordsCache */ }
+  }
+
+  const built = buildAutofillRecords({
+    mode,
+    targetDate: issue.date,
+    presensiType: issue.presensiType,
+    targetGroups,
+    masterList,
+    allRecords: sourceRecords
+  });
+
+  if (mode === 'nearest_prev' && built.records.length === 0) {
+    alert(`Belum ada data tanggal sebelumnya untuk ${targetGroups.join(', ')} pada kategori ${issue.presensiLabel}.\nGunakan tombol "Tandai Tidak Hadir Semua" atau isi manual di Presensi.`);
+    return;
+  }
+
+  const modeDesc = mode === 'nearest_prev'
+    ? `Autofill dari tanggal terdekat sebelumnya:\n${Object.entries(built.sourceByGroup).map(([g, d]) => `• ${g} ← ${formatDateID(d)}`).join('\n')}${built.missingPrevGroups.length ? `\n\n(Tidak ditemukan data sebelumnya untuk: ${built.missingPrevGroups.join(', ')})` : ''}`
+    : `Tandai TIDAK HADIR semua untuk: ${targetGroups.join(', ')}`;
+
+  const ok = confirm(
+    `Konfirmasi Autofix Data Audit\n\nTanggal: ${formatDateID(issue.date)}\nKategori: ${issue.presensiLabel}\nJumlah record baru: ${built.records.length}\n\n${modeDesc}\n\nData existing di jenjang lain TIDAK akan diubah. Lanjutkan?`
+  );
+  if (!ok) return;
+
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.dataset.origText = btnEl.textContent;
+    btnEl.textContent = 'Menyimpan...';
+  }
+  if (window.showLoading) window.showLoading();
+
+  try {
+    const res = await api.saveAttendance({
+      date: issue.date,
+      academicYear: yearLabel,
+      recordedBy: user.username,
+      recordedByRole: user.role,
+      presensiType: issue.presensiType,
+      records: built.records
+    });
+    clearApiCache();
+    await loadAudit(true);
+    showAuditToast(`✅ Autofix berhasil: ${res.count || built.records.length} record disimpan untuk ${formatDateID(issue.date)} (${targetGroups.join(', ')}).`);
+  } catch (err) {
+    showAuditToast(`❌ Gagal autofix: ${err.message}`, true);
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.textContent = btnEl.dataset.origText || 'Autofix';
+    }
+  } finally {
+    if (window.hideLoading) window.hideLoading();
+  }
+}
+
+async function handleFixMasterSyncDivision(issue, btnEl) {
+  const user = getCurrentUser();
+  const yearLabel = document.getElementById('audit-year')?.value || auditCurrentYearObj?.label || '';
+  const diffs = issue.divisionDiffRecords || [];
+  if (!user || !yearLabel || !diffs.length) return;
+
+  const ok = confirm(
+    `Sinkronkan divisi ${diffs.length} record presensi pada ${formatDateID(issue.date)} agar sesuai Master Data saat ini?\n\nStatus kehadiran & catatan setiap record tetap dipertahankan 100%.`
+  );
+  if (!ok) return;
+
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Menyinkronkan...'; }
+  if (window.showLoading) window.showLoading();
+
+  try {
+    // Re-insert each mismatched record with master's division/position/status while preserving attendance status & notes
+    for (const d of diffs) {
+      const orig = d.record;
+      const m = d.masterMember;
+      await api.deleteAttendance({
+        date: issue.date,
+        academicYear: yearLabel,
+        presensiType: issue.presensiType,
+        employeeName: orig.employee_name
+      });
+      await api.saveAttendance({
+        date: issue.date,
+        academicYear: yearLabel,
+        recordedBy: orig.recorded_by || user.username,
+        recordedByRole: orig.recorded_by_role || user.role,
+        presensiType: issue.presensiType,
+        records: [{
+          employee_name: m.name || orig.employee_name,
+          employee_position: m.position || orig.employee_position || '',
+          employee_division: d.masterDivision,
+          employee_status: m.status || orig.employee_status || '',
+          status: orig.status,
+          notes: orig.notes || ''
+        }]
+      });
+    }
+    clearApiCache();
+    await loadAudit(true);
+    showAuditToast(`✅ Berhasil menyinkronkan divisi ${diffs.length} record ke Master Data (${formatDateID(issue.date)}).`);
+  } catch (err) {
+    showAuditToast(`❌ Gagal sinkronisasi divisi: ${err.message}`, true);
+    if (btnEl) { btnEl.disabled = false; btnEl.textContent = '🔄 Sinkronkan Divisi ke Master'; }
+  } finally {
+    if (window.hideLoading) window.hideLoading();
+  }
+}
+
+async function handleFixMasterAddUnknown(issue, btnEl) {
+  const yearObj = auditCurrentYearObj || auditYears.find(y => y.label === document.getElementById('audit-year')?.value);
+  const unknowns = issue.unknownRecords || [];
+  if (!yearObj || !yearObj.id || !unknowns.length) {
+    alert('Tahun ajaran belum memiliki ID database.');
+    return;
+  }
+
+  // Deduplicate by normalized name
+  const uniqueMap = new Map();
+  unknowns.forEach(u => {
+    const nn = normName(u.name);
+    if (!uniqueMap.has(nn)) uniqueMap.set(nn, u);
+  });
+  const list = [...uniqueMap.values()];
+
+  const ok = confirm(
+    `Tambahkan / aktifkan kembali ${list.length} nama berikut ke Master Data (${yearObj.label})?\n\n` +
+    list.slice(0, 8).map(u => `• ${u.name} (${u.division || 'Tanpa Divisi'})`).join('\n') +
+    (list.length > 8 ? `\n+${list.length - 8} lainnya` : '') +
+    `\n\nRecord presensi lama tetap aman tanpa dihapus.`
+  );
+  if (!ok) return;
+
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Memproses Master...'; }
+  if (window.showLoading) window.showLoading();
+
+  try {
+    let added = 0;
+    let reactivated = 0;
+    if (issue.isSiswa) {
+      const existingAll = await api.getKFStudents({ academicYear: yearObj.label }).catch(() => []);
+      const existingByNorm = new Map((existingAll || []).map(s => [normName(s.name), s]));
+      for (const u of list) {
+        const ex = existingByNorm.get(normName(u.name));
+        if (ex) {
+          await api.updateKFStudent(ex.id, { toggleActive: true });
+          reactivated++;
+        } else {
+          await api.addKFStudent({
+            nis: u.employmentStatus || '',
+            name: u.name,
+            studentClass: u.division || '',
+            gender: '',
+            religion: '',
+            academicYearId: yearObj.id
+          });
+          added++;
+        }
+      }
+    } else {
+      const existingAll = await api.getEmployees({ academicYear: yearObj.label }).catch(() => []);
+      const existingByNorm = new Map((existingAll || []).map(e => [normName(e.name), e]));
+      for (const u of list) {
+        const ex = existingByNorm.get(normName(u.name));
+        if (ex) {
+          const pa = { ...(ex._presensi_active || {}), [issue.presensiType]: true };
+          await api.updateEmployee(ex.id, {
+            name: ex.name,
+            position: ex.position || u.position || '',
+            division: ex.division || u.division || '',
+            employmentStatus: ex.employment_status || u.employmentStatus || '',
+            presensiActive: pa
+          });
+          reactivated++;
+        } else {
+          await api.addEmployee({
+            name: u.name,
+            position: u.position || '',
+            division: u.division || '',
+            employmentStatus: u.employmentStatus || '',
+            academicYearId: yearObj.id
+          });
+          added++;
+        }
+      }
+    }
+    clearApiCache();
+    await loadAudit(true);
+    showAuditToast(`✅ Master Data diperbarui: ${added} ditambahkan, ${reactivated} diaktifkan kembali.`);
+  } catch (err) {
+    showAuditToast(`❌ Gagal memperbaiki Master Data: ${err.message}`, true);
+    if (btnEl) { btnEl.disabled = false; btnEl.textContent = '➕ Tambah/Aktifkan ke Master'; }
+  } finally {
+    if (window.hideLoading) window.hideLoading();
+  }
+}
+
 function renderAuditList() {
   const listEl = document.getElementById('audit-list');
   if (!listEl) return;
@@ -638,25 +927,52 @@ function renderAuditList() {
 
   listEl.innerHTML = filtered.map(item => {
     const pillsHtml = [
-      ...(item.missingGroups || []).map(g => `<span class="audit-pill audit-pill-missing" title="Belum ada input">${escapeHtml(g.group)}: 0/${g.total}</span>`),
-      ...(item.partialGroups || []).map(g => `<span class="audit-pill audit-pill-partial" title="Sebagian terinput">${escapeHtml(g.group)}: ${g.recorded}/${g.total}</span>`),
-      ...(item.completeGroups || []).map(g => `<span class="audit-pill audit-pill-ok" title="Lengkap">${escapeHtml(g.group)}: ${g.recorded}/${g.total}</span>`)
+      ...(item.missingGroups || []).map(g =>
+        `<span class="audit-pill audit-pill-missing" title="Belum ada input sama sekali">${escapeHtml(g.group)}: 0/${g.total}</span>`
+      ),
+      ...(item.recordedGroups || []).map(g =>
+        `<span class="audit-pill audit-pill-ok" title="Sudah terinput">${escapeHtml(g.group)}: ${g.recorded}/${g.total}</span>`
+      )
     ].join('');
 
     const detailsHtml = (item.details && item.details.length > 0)
       ? `<ul class="audit-detail-list">${item.details.map(d => `<li>${escapeHtml(d)}</li>`).join('')}</ul>`
       : '';
 
-    const canJump = item.kind === 'missing_division' || item.kind === 'partial_division';
-    const actionBtn = canJump
-      ? `<button class="btn btn-primary btn-sm audit-jump-btn"
-           data-date="${escapeHtml(item.date)}"
-           data-type="${escapeHtml(item.presensiType)}"
-           data-year="${escapeHtml(yearLabel)}"
-           data-division="${escapeHtml(item.actionDivision || 'all')}">
-           Buka di Presensi →
-         </button>`
-      : '';
+    let actionBarHtml = '';
+    if (item.kind === 'missing_division') {
+      const targetOptions = (item.missingGroups || []).length > 1
+        ? `<select class="audit-target-select" data-issue-id="${escapeHtml(item.id)}" title="Pilih jenjang yang mau di-autofix">
+             <option value="__ALL__">Semua Kosong (${item.missingGroups.length} ${escapeHtml(item.groupNoun.toLowerCase())})</option>
+             ${item.missingGroups.map(g => `<option value="${escapeHtml(g.group)}">${escapeHtml(g.group)} saja (0/${g.total})</option>`).join('')}
+           </select>`
+        : '';
+      actionBarHtml = `
+        <div class="audit-fix-bar">
+          ${targetOptions}
+          <button class="btn btn-primary btn-sm audit-autofix-prev" data-issue-id="${escapeHtml(item.id)}">⚡ Autofill Tanggal Sebelumnya</button>
+          <button class="btn btn-danger btn-sm audit-autofix-absent" data-issue-id="${escapeHtml(item.id)}">🚫 Tandai Tidak Hadir Semua</button>
+          <button class="btn btn-secondary btn-sm audit-jump-btn"
+            data-date="${escapeHtml(item.date)}"
+            data-type="${escapeHtml(item.presensiType)}"
+            data-year="${escapeHtml(yearLabel)}"
+            data-division="${escapeHtml(item.actionDivision || 'all')}">
+            Buka di Presensi →
+          </button>
+        </div>
+      `;
+    } else if (item.kind === 'master_mismatch') {
+      const btns = [];
+      if (item.divisionDiffRecords && item.divisionDiffRecords.length > 0) {
+        btns.push(`<button class="btn btn-primary btn-sm audit-fix-sync-div" data-issue-id="${escapeHtml(item.id)}">🔄 Sinkronkan Divisi ke Master (${item.divisionDiffRecords.length})</button>`);
+      }
+      if (item.unknownRecords && item.unknownRecords.length > 0) {
+        btns.push(`<button class="btn btn-secondary btn-sm audit-fix-add-master" data-issue-id="${escapeHtml(item.id)}">➕ Tambah/Aktifkan ke Master (${item.unknownRecords.length})</button>`);
+      }
+      if (btns.length > 0) {
+        actionBarHtml = `<div class="audit-fix-bar">${btns.join('')}</div>`;
+      }
+    }
 
     return `
       <div class="audit-card audit-sev-${escapeHtml(item.severity)}">
@@ -667,14 +983,50 @@ function renderAuditList() {
             <span class="audit-date-tag">${escapeHtml(formatDateID(item.date))}</span>
             <span class="audit-type-tag">${escapeHtml(item.presensiIcon)} ${escapeHtml(item.presensiLabel)}</span>
           </div>
-          ${actionBtn}
         </div>
         <div class="audit-card-title">${escapeHtml(item.title)}</div>
         ${pillsHtml ? `<div class="audit-pills-row">${pillsHtml}</div>` : `<div class="audit-card-summary">${escapeHtml(item.summary)}</div>`}
         ${detailsHtml}
+        ${actionBarHtml}
       </div>
     `;
   }).join('');
+
+  const issueById = new Map(filtered.map(i => [i.id, i]));
+
+  const getSelectedGroup = (issueId) => {
+    const sel = listEl.querySelector(`.audit-target-select[data-issue-id="${CSS.escape(issueId)}"]`);
+    if (!sel || sel.value === '__ALL__') return null;
+    return sel.value;
+  };
+
+  listEl.querySelectorAll('.audit-autofix-prev').forEach(btn => {
+    btn.onclick = () => {
+      const issue = issueById.get(btn.dataset.issueId);
+      if (issue) handleAutofixMissing(issue, 'nearest_prev', getSelectedGroup(issue.id), btn);
+    };
+  });
+
+  listEl.querySelectorAll('.audit-autofix-absent').forEach(btn => {
+    btn.onclick = () => {
+      const issue = issueById.get(btn.dataset.issueId);
+      if (issue) handleAutofixMissing(issue, 'absent_all', getSelectedGroup(issue.id), btn);
+    };
+  });
+
+  listEl.querySelectorAll('.audit-fix-sync-div').forEach(btn => {
+    btn.onclick = () => {
+      const issue = issueById.get(btn.dataset.issueId);
+      if (issue) handleFixMasterSyncDivision(issue, btn);
+    };
+  });
+
+  listEl.querySelectorAll('.audit-fix-add-master').forEach(btn => {
+    btn.onclick = () => {
+      const issue = issueById.get(btn.dataset.issueId);
+      if (issue) handleFixMasterAddUnknown(issue, btn);
+    };
+  });
 
   listEl.querySelectorAll('.audit-jump-btn').forEach(btn => {
     btn.onclick = () => {
