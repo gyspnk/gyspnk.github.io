@@ -2058,3 +2058,55 @@ tbody tr:hover { background: #f8fafc; }
   border-radius: 6px;
   font-weight: 500;
 }
+
+.audit-ignored-bar {
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  font-size: 12.5px;
+}
+.audit-ignored-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+  color: var(--text-muted);
+}
+.audit-ignored-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.audit-ignored-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #e2e8f0;
+  color: #334155;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.audit-unignore-btn {
+  background: none;
+  border: none;
+  color: #64748b;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 2px;
+}
+.audit-unignore-btn:hover { color: var(--red); }
+.audit-unknown-select {
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+  background: #fff;
+  color: var(--text);
+}

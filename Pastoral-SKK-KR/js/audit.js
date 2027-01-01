@@ -1,4 +1,4 @@
-import { api, clearApiCache } from './api.js?v=20270101d';
+import { api, clearApiCache } from './api.js?v=20270101e';
 import { CONFIG } from './config.js';
 import { hasRole, getCurrentUser } from './auth.js';
 import { getAvailableYears, getCurrentAcademicYear, loadKaryawanData } from './data-loader.js';
@@ -11,6 +11,49 @@ let auditMasterByType = {};
 let auditCurrentYearObj = null;
 let auditRunning = false;
 let auditFilterTimer = null;
+
+const IGNORED_UNKNOWN_STORAGE_KEY = 'pas_audit_ignored_unknowns_v1';
+
+function makeIgnoreKey(yearLabel, presensiType, name) {
+  return `${yearLabel || ''}|${presensiType || ''}|${normName(name)}`;
+}
+
+export function getIgnoredUnknowns() {
+  try {
+    const raw = localStorage.getItem(IGNORED_UNKNOWN_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveIgnoredUnknowns(list) {
+  try {
+    localStorage.setItem(IGNORED_UNKNOWN_STORAGE_KEY, JSON.stringify(list));
+  } catch { /* ignore quota errors */ }
+}
+
+function addIgnoredUnknowns(entries) {
+  const cur = getIgnoredUnknowns();
+  const byKey = new Map(cur.map(x => [x.key, x]));
+  for (const e of entries) {
+    if (!byKey.has(e.key)) byKey.set(e.key, e);
+  }
+  saveIgnoredUnknowns([...byKey.values()]);
+}
+
+function removeIgnoredUnknown(key) {
+  saveIgnoredUnknowns(getIgnoredUnknowns().filter(x => x.key !== key));
+}
+
+function clearIgnoredUnknownsForYear(yearLabel) {
+  if (!yearLabel) {
+    saveIgnoredUnknowns([]);
+    return;
+  }
+  saveIgnoredUnknowns(getIgnoredUnknowns().filter(x => x.yearLabel !== yearLabel));
+}
 
 function normName(str) {
   return String(str || '').trim().replace(/\s+/g, ' ').toLowerCase();
@@ -96,7 +139,9 @@ export function runAuditAnalysis({
   masterByType = {},
   presensiConfig = {},
   typesMeta = [],
-  validStatuses = null
+  validStatuses = null,
+  ignoredUnknownKeys = null,
+  academicYear = ''
 }) {
   const issues = [];
   const typeMap = new Map(typesMeta.map(t => [t.value, t]));
@@ -184,13 +229,17 @@ export function runAuditAnalysis({
 
         if (masterList.length > 0) {
           if (!masterEntry) {
-            unknownRecords.push({
-              record: r,
-              name: r.employee_name,
-              division: recGroup,
-              position: r.employee_position || '',
-              employmentStatus: r.employee_status || ''
-            });
+            const igKey = makeIgnoreKey(academicYear || r.academic_year || '', pType, r.employee_name);
+            const isIgnored = ignoredUnknownKeys && ignoredUnknownKeys.has(igKey);
+            if (!isIgnored) {
+              unknownRecords.push({
+                record: r,
+                name: r.employee_name,
+                division: recGroup,
+                position: r.employee_position || '',
+                employmentStatus: r.employee_status || ''
+              });
+            }
           } else if (!recGroup || recGroup.toLowerCase() !== masterEntry.group.toLowerCase()) {
             divisionDiffRecords.push({
               record: r,
@@ -507,11 +556,14 @@ async function fetchAndAnalyze({ yearLabel, typeFilter, startDate, endDate }) {
   });
   auditMasterByType = masterByType;
 
+  const ignoredSet = new Set(getIgnoredUnknowns().map(x => x.key));
   return runAuditAnalysis({
     records,
     masterByType,
     presensiConfig: presensiConfigRaw,
-    typesMeta: CONFIG.PRESENSI_TYPES
+    typesMeta: CONFIG.PRESENSI_TYPES,
+    ignoredUnknownKeys: ignoredSet,
+    academicYear: yearLabel
   });
 }
 
@@ -634,6 +686,7 @@ export async function loadAudit(forceFresh = false) {
 
     renderAuditSummary(summary);
     updateSidebarBadge(summary);
+    renderIgnoredBar();
     renderAuditList();
 
     if (statusEl) {
@@ -905,6 +958,75 @@ async function handleFixMasterAddUnknown(issue, btnEl) {
   }
 }
 
+function renderIgnoredBar() {
+  const bar = document.getElementById('audit-ignored-bar');
+  if (!bar) return;
+  const yearLabel = document.getElementById('audit-year')?.value || '';
+  const all = getIgnoredUnknowns().filter(x => !yearLabel || x.yearLabel === yearLabel);
+  if (!all.length) {
+    bar.classList.add('hidden');
+    bar.innerHTML = '';
+    return;
+  }
+  bar.classList.remove('hidden');
+  bar.innerHTML = `
+    <div class="audit-ignored-header">
+      <span>🙈 <strong>${all.length}</strong> nama diabaikan dari peringatan tidak ada di Master Data (${escapeHtml(yearLabel || 'semua')}):</span>
+      <button type="button" class="btn btn-text btn-sm" id="audit-clear-ignored-btn">Reset Semua</button>
+    </div>
+    <div class="audit-ignored-chips">
+      ${all.map(x => `
+        <span class="audit-ignored-chip" title="${escapeHtml(x.presensiLabel || x.presensiType)}">
+          ${escapeHtml(x.name)}
+          <button type="button" class="audit-unignore-btn" data-key="${escapeHtml(x.key)}" title="Tampilkan lagi di audit">×</button>
+        </span>
+      `).join('')}
+    </div>
+  `;
+  bar.querySelectorAll('.audit-unignore-btn').forEach(btn => {
+    btn.onclick = async () => {
+      removeIgnoredUnknown(btn.dataset.key);
+      await loadAudit(false);
+    };
+  });
+  const clearBtn = bar.querySelector('#audit-clear-ignored-btn');
+  if (clearBtn) {
+    clearBtn.onclick = async () => {
+      if (!confirm('Tampilkan kembali semua nama yang diabaikan pada tahun ajaran ini?')) return;
+      clearIgnoredUnknownsForYear(yearLabel);
+      await loadAudit(false);
+    };
+  }
+}
+
+async function handleIgnoreUnknowns(issue, specificName = null) {
+  const yearLabel = document.getElementById('audit-year')?.value || auditCurrentYearObj?.label || '';
+  const unknowns = issue.unknownRecords || [];
+  if (!unknowns.length) return;
+
+  const uniqueMap = new Map();
+  unknowns.forEach(u => {
+    const nn = normName(u.name);
+    if (!uniqueMap.has(nn)) uniqueMap.set(nn, u);
+  });
+  const targets = specificName
+    ? [...uniqueMap.values()].filter(u => normName(u.name) === normName(specificName))
+    : [...uniqueMap.values()];
+  if (!targets.length) return;
+
+  addIgnoredUnknowns(targets.map(u => ({
+    key: makeIgnoreKey(yearLabel, issue.presensiType, u.name),
+    yearLabel,
+    presensiType: issue.presensiType,
+    presensiLabel: issue.presensiLabel,
+    name: u.name,
+    ignoredAt: new Date().toISOString()
+  })));
+
+  await loadAudit(false);
+  showAuditToast(`🙈 ${targets.length} nama diabaikan dari peringatan Master Data (${targets.map(t => t.name).slice(0, 3).join(', ')}${targets.length > 3 ? ` +${targets.length - 3}` : ''}). Bisa dipulihkan kapan saja.`);
+}
+
 function renderAuditList() {
   const listEl = document.getElementById('audit-list');
   if (!listEl) return;
@@ -967,7 +1089,15 @@ function renderAuditList() {
         btns.push(`<button class="btn btn-primary btn-sm audit-fix-sync-div" data-issue-id="${escapeHtml(item.id)}">🔄 Sinkronkan Divisi ke Master (${item.divisionDiffRecords.length})</button>`);
       }
       if (item.unknownRecords && item.unknownRecords.length > 0) {
-        btns.push(`<button class="btn btn-secondary btn-sm audit-fix-add-master" data-issue-id="${escapeHtml(item.id)}">➕ Tambah/Aktifkan ke Master (${item.unknownRecords.length})</button>`);
+        const uniqUnknowns = [...new Map(item.unknownRecords.map(u => [normName(u.name), u.name])).values()];
+        if (uniqUnknowns.length > 1) {
+          btns.push(`<select class="audit-unknown-select" data-issue-id="${escapeHtml(item.id)}" title="Pilih nama yang mau diabaikan">
+            <option value="__ALL__">Semua nama tak terdaftar (${uniqUnknowns.length})</option>
+            ${uniqUnknowns.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('')}
+          </select>`);
+        }
+        btns.push(`<button class="btn btn-secondary btn-sm audit-fix-add-master" data-issue-id="${escapeHtml(item.id)}">➕ Tambah/Aktifkan ke Master (${uniqUnknowns.length})</button>`);
+        btns.push(`<button class="btn btn-text btn-sm audit-fix-ignore-unknown" data-issue-id="${escapeHtml(item.id)}" title="Abaikan peringatan nama ini di semua tanggal pada tahun ajaran ini">🙈 Abaikan</button>`);
       }
       if (btns.length > 0) {
         actionBarHtml = `<div class="audit-fix-bar">${btns.join('')}</div>`;
@@ -1025,6 +1155,16 @@ function renderAuditList() {
     btn.onclick = () => {
       const issue = issueById.get(btn.dataset.issueId);
       if (issue) handleFixMasterAddUnknown(issue, btn);
+    };
+  });
+
+  listEl.querySelectorAll('.audit-fix-ignore-unknown').forEach(btn => {
+    btn.onclick = () => {
+      const issue = issueById.get(btn.dataset.issueId);
+      if (!issue) return;
+      const sel = listEl.querySelector(`.audit-unknown-select[data-issue-id="${CSS.escape(issue.id)}"]`);
+      const targetName = (sel && sel.value !== '__ALL__') ? sel.value : null;
+      handleIgnoreUnknowns(issue, targetName);
     };
   });
 
