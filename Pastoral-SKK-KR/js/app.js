@@ -1,6 +1,6 @@
 import { CONFIG } from './config.js';
-import { api, isDemoMode, clearApiCache } from './api.js?v=20270101n';
-import { initAudit, loadAudit, refreshAuditBadge } from './audit.js?v=20270101n';
+import { api, isDemoMode, clearApiCache } from './api.js?v=20270101o';
+import { initAudit, loadAudit, refreshAuditBadge } from './audit.js?v=20270101o';
 import { login, logout, getCurrentUser, checkHasUsers, setupAdmin, hasRole, getUserPermissions, hasAccess } from './auth.js';
 import { initDashboard } from './dashboard.js';
 import { initPresensi, loadPresensiData } from './attendance.js';

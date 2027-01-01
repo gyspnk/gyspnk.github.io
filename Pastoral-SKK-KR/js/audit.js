@@ -1,4 +1,4 @@
-import { api, clearApiCache } from './api.js?v=20270101n';
+import { api, clearApiCache } from './api.js?v=20270101o';
 import { CONFIG } from './config.js';
 import { hasRole, getCurrentUser } from './auth.js';
 import { getAvailableYears, getCurrentAcademicYear, loadKaryawanData } from './data-loader.js';
@@ -319,6 +319,7 @@ export function runAuditAnalysis({
       const recordedByGroup = new Map(); // group -> Set(norm)
       const unknownRecords = [];
       const divisionDiffRecords = [];
+      const nameCaseDiffRecords = [];
       const invalidStatusNames = [];
 
       for (const r of dayRecs) {
@@ -357,14 +358,25 @@ export function runAuditAnalysis({
                 employmentStatus: r.employee_status || ''
               });
             }
-          } else if (!recGroup || recGroup.toLowerCase() !== masterEntry.group.toLowerCase()) {
-            divisionDiffRecords.push({
-              record: r,
-              name: r.employee_name,
-              recordDivision: recGroup || '(kosong)',
-              masterDivision: masterEntry.group,
-              masterMember: masterEntry.member
-            });
+          } else {
+            if (r.employee_name !== masterEntry.name) {
+              nameCaseDiffRecords.push({
+                record: r,
+                recordName: r.employee_name,
+                masterName: masterEntry.name,
+                masterDivision: masterEntry.group,
+                masterMember: masterEntry.member
+              });
+            }
+            if (!recGroup || recGroup.toLowerCase() !== masterEntry.group.toLowerCase()) {
+              divisionDiffRecords.push({
+                record: r,
+                name: r.employee_name,
+                recordDivision: recGroup || '(kosong)',
+                masterDivision: masterEntry.group,
+                masterMember: masterEntry.member
+              });
+            }
           }
         }
       }
@@ -490,12 +502,17 @@ export function runAuditAnalysis({
       }
 
       // 4. Master data mismatch (with actionable payloads for 1-click fixes)
-      if (unknownRecords.length > 0 || divisionDiffRecords.length > 0 || invalidStatusNames.length > 0) {
+      if (unknownRecords.length > 0 || divisionDiffRecords.length > 0 || nameCaseDiffRecords.length > 0 || invalidStatusNames.length > 0) {
         const parts = [];
         const details = [];
         if (unknownRecords.length > 0) {
           parts.push(`${unknownRecords.length} tidak di master aktif`);
           details.push(`Tidak ada / nonaktif di master: ${unknownRecords.slice(0, 6).map(u => u.name).join(', ')}${unknownRecords.length > 6 ? ` +${unknownRecords.length - 6} lainnya` : ''}`);
+        }
+        if (nameCaseDiffRecords.length > 0) {
+          parts.push(`${nameCaseDiffRecords.length} nama beda huruf besar/kecil`);
+          details.push(...nameCaseDiffRecords.slice(0, 6).map(d => `"${d.recordName}" → Master: "${d.masterName}"`));
+          if (nameCaseDiffRecords.length > 6) details.push(`+${nameCaseDiffRecords.length - 6} lainnya`);
         }
         if (divisionDiffRecords.length > 0) {
           parts.push(`${divisionDiffRecords.length} divisi berbeda/kosong`);
@@ -524,6 +541,7 @@ export function runAuditAnalysis({
           details,
           unknownRecords,
           divisionDiffRecords,
+          nameCaseDiffRecords,
           actionDivision: 'all'
         });
       }
@@ -1490,6 +1508,135 @@ async function handleIgnoreUnknowns(issue, specificName = null, scope = 'date') 
   showAuditToast(`🙈 ${targets.length} nama diabaikan untuk ${scopeText}. Kelola di tab "Abaikan Master Data".`);
 }
 
+async function handleMergeCanonicalName(issue, targetNormName, masterName, btnEl, batchAllDates = false) {
+  const user = getCurrentUser();
+  const yearLabel = document.getElementById('audit-year')?.value || auditCurrentYearObj?.label || '';
+  if (!user || !yearLabel || !targetNormName) return;
+
+  const masterList = auditMasterByType[issue.presensiType] || [];
+  const masterMember = masterList.find(m => normName(m.name) === targetNormName) || null;
+  const canonicalName = masterMember ? masterMember.name : masterName;
+  const canonicalDivision = masterMember ? (normGroup(masterMember.division) || '') : '';
+  const canonicalPosition = masterMember ? (masterMember.position || '') : '';
+  const canonicalStatus = masterMember ? (masterMember.status || '') : '';
+
+  let allTypeRecs = auditRecordsCache.filter(r => (r.presensi_type || 'renungan_harian') === issue.presensiType);
+  if (batchAllDates) {
+    try {
+      const fresh = await api.getAttendance({ academicYear: yearLabel, presensiType: issue.presensiType, _noCache: true });
+      if (Array.isArray(fresh) && fresh.length > 0) allTypeRecs = fresh;
+    } catch { /* fallback to cache */ }
+  }
+
+  // Group all records of this person by date
+  const byDate = new Map();
+  for (const r of allTypeRecs) {
+    if (normName(r.employee_name) !== targetNormName) continue;
+    const d = String(r.attendance_date || '').slice(0, 10);
+    if (!d) continue;
+    if (!batchAllDates && d !== issue.date) continue;
+    if (!byDate.has(d)) byDate.set(d, []);
+    byDate.get(d).push(r);
+  }
+
+  // Keep only dates that actually need merge or case normalization
+  const targetDates = [...byDate.entries()].filter(([, list]) =>
+    list.length > 1 || list.some(r => r.employee_name !== canonicalName)
+  );
+  if (!targetDates.length) {
+    showAuditToast('Semua record untuk nama ini sudah sesuai Master Data.');
+    return;
+  }
+
+  const totalRaw = targetDates.reduce((acc, [, list]) => acc + list.length, 0);
+  const scopeDesc = batchAllDates
+    ? `secara BATCH pada ${targetDates.length} tanggal (${totalRaw} record → ${targetDates.length} record)`
+    : `pada ${formatDateID(issue.date)}`;
+
+  const ok = confirm(
+    `Gabungkan & samakan penulisan nama ke "${canonicalName}" ${scopeDesc}?\n\nSemua varian huruf besar/kecil atau duplikat untuk nama ini akan digabung menjadi 1 record bersih per tanggal dengan mempertahankan status kehadiran & catatan. Bisa di-revert kapan saja.`
+  );
+  if (!ok) return;
+
+  const origText = btnEl ? btnEl.textContent : '';
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Menggabungkan...'; }
+  if (window.showLoading) window.showLoading();
+
+  try {
+    const allOriginalRecords = [];
+    const savedCanonicalItems = [];
+
+    for (const [dt, list] of targetDates) {
+      const sorted = [...list].sort((a, b) => (b.id || 0) - (a.id || 0));
+      const best = sorted.find(r => r.status && r.status !== 'tidak_hadir_tk') || sorted[0];
+      const uniqueRawNames = [...new Set(list.map(r => r.employee_name))];
+
+      list.forEach(r => allOriginalRecords.push({
+        attendance_date: dt,
+        employee_name: r.employee_name,
+        employee_position: r.employee_position || '',
+        employee_division: r.employee_division || '',
+        employee_status: r.employee_status || '',
+        status: r.status,
+        notes: r.notes || '',
+        recorded_by: r.recorded_by || user.username,
+        recorded_by_role: r.recorded_by_role || user.role
+      }));
+
+      for (const rawName of uniqueRawNames) {
+        await api.deleteAttendance({
+          date: dt,
+          academicYear: yearLabel,
+          presensiType: issue.presensiType,
+          employeeName: rawName
+        });
+      }
+
+      const mergedNotes = [...new Set(list.map(r => String(r.notes || '').trim()).filter(Boolean))].join(' | ');
+      await api.saveAttendance({
+        date: dt,
+        academicYear: yearLabel,
+        recordedBy: best.recorded_by || user.username,
+        recordedByRole: best.recorded_by_role || user.role,
+        presensiType: issue.presensiType,
+        records: [{
+          employee_name: canonicalName,
+          employee_position: canonicalPosition || best.employee_position || '',
+          employee_division: canonicalDivision || normGroup(best.employee_division) || '',
+          employee_status: canonicalStatus || best.employee_status || '',
+          status: best.status,
+          notes: mergedNotes
+        }]
+      });
+      savedCanonicalItems.push({ date: dt, name: canonicalName });
+    }
+
+    recordAuditAction({
+      actionType: 'fix_duplicate',
+      label: batchAllDates ? 'Batch Merge Nama' : 'Samakan Nama Master',
+      summary: `${issue.presensiLabel} • "${canonicalName}" (${targetDates.length} tanggal, ${totalRaw} → ${targetDates.length} record)`,
+      details: targetDates.slice(0, 6).map(([dt, list]) => `${formatDateID(dt)}: ${list.map(r => `"${r.employee_name}"`).join(' + ')} → "${canonicalName}"`),
+      revertPayload: {
+        date: issue.date,
+        academicYear: yearLabel,
+        presensiType: issue.presensiType,
+        savedCanonicalItems,
+        originalRecords: allOriginalRecords
+      }
+    });
+
+    clearApiCache();
+    await loadAudit(true);
+    showAuditToast(`✅ Berhasil menggabungkan & menyamakan nama "${canonicalName}" pada ${targetDates.length} tanggal.`);
+  } catch (err) {
+    showAuditToast(`❌ Gagal merge nama: ${err.message}`, true);
+    alert(`Gagal merge nama: ${err.message}`);
+    if (btnEl) { btnEl.disabled = false; btnEl.textContent = origText; }
+  } finally {
+    if (window.hideLoading) window.hideLoading();
+  }
+}
+
 async function handleFixDuplicates(issue, btnEl) {
   const user = getCurrentUser();
   const yearLabel = document.getElementById('audit-year')?.value || auditCurrentYearObj?.label || '';
@@ -1620,6 +1767,32 @@ function renderAuditList() {
         const uniqNames = [...new Map(item.unknownRecords.map(u => [normName(u.name), u.name])).values()];
         liParts.push(`<li>Tidak ada / nonaktif di master: ${escapeHtml(uniqNames.slice(0, 6).join(', '))}${uniqNames.length > 6 ? ` +${uniqNames.length - 6} lainnya` : ''}</li>`);
       }
+      if (item.nameCaseDiffRecords && item.nameCaseDiffRecords.length > 0) {
+        const uniqCase = [...new Map(item.nameCaseDiffRecords.map(d => [normName(d.masterName), d])).values()];
+        uniqCase.forEach(d => {
+          liParts.push(`
+            <li class="audit-div-diff-row">
+              <span>Nama beda huruf: <code>${escapeHtml(d.recordName)}</code> → Master: <strong>${escapeHtml(d.masterName)}</strong></span>
+              <span class="audit-migrate-btns">
+                <button type="button" class="btn btn-primary btn-xs audit-merge-name-btn"
+                  data-issue-id="${escapeHtml(item.id)}"
+                  data-norm-name="${escapeHtml(normName(d.masterName))}"
+                  data-master-name="${escapeHtml(d.masterName)}"
+                  data-batch="0">
+                  🔄 Samakan (Tgl Ini)
+                </button>
+                <button type="button" class="btn btn-secondary btn-xs audit-merge-name-btn"
+                  data-issue-id="${escapeHtml(item.id)}"
+                  data-norm-name="${escapeHtml(normName(d.masterName))}"
+                  data-master-name="${escapeHtml(d.masterName)}"
+                  data-batch="1">
+                  ⚡ Batch Merge Semua Tgl
+                </button>
+              </span>
+            </li>
+          `);
+        });
+      }
       if (item.divisionDiffRecords && item.divisionDiffRecords.length > 0) {
         item.divisionDiffRecords.forEach(d => {
           liParts.push(`
@@ -1650,6 +1823,20 @@ function renderAuditList() {
       if (liParts.length > 0) {
         detailsHtml = `<ul class="audit-detail-list">${liParts.join('')}</ul>`;
       }
+    } else if (item.kind === 'duplicate_name' && item.duplicateGroups && item.duplicateGroups.length > 0) {
+      detailsHtml = `<ul class="audit-detail-list">${item.duplicateGroups.map(g => `
+        <li class="audit-div-diff-row">
+          <span><strong>${escapeHtml(g.canonicalName)}</strong> (${g.records.length}x): ${escapeHtml(g.records.map(r => `"${r.employee_name}" [${r.status}]`).join(' vs '))}</span>
+          <button type="button" class="btn btn-secondary btn-xs audit-merge-name-btn"
+            data-issue-id="${escapeHtml(item.id)}"
+            data-norm-name="${escapeHtml(g.normName)}"
+            data-master-name="${escapeHtml(g.canonicalName)}"
+            data-batch="1"
+            title="Gabungkan & samakan semua tanggal untuk ${escapeHtml(g.canonicalName)}">
+            ⚡ Batch Merge Semua Tgl
+          </button>
+        </li>
+      `).join('')}</ul>`;
     } else if (item.details && item.details.length > 0) {
       detailsHtml = `<ul class="audit-detail-list">${item.details.map(d => `<li>${escapeHtml(d)}</li>`).join('')}</ul>`;
     }
@@ -1780,6 +1967,13 @@ function renderAuditList() {
       const sel = listEl.querySelector(`.audit-unknown-select[data-issue-id="${CSS.escape(issue.id)}"]`);
       const targetName = (sel && sel.value !== '__ALL__') ? sel.value : null;
       handleIgnoreUnknowns(issue, targetName, btn.dataset.scope || 'date');
+    };
+  });
+
+  listEl.querySelectorAll('.audit-merge-name-btn').forEach(btn => {
+    btn.onclick = () => {
+      const issue = issueById.get(btn.dataset.issueId);
+      if (issue) handleMergeCanonicalName(issue, btn.dataset.normName, btn.dataset.masterName, btn, btn.dataset.batch === '1');
     };
   });
 
@@ -1952,17 +2146,28 @@ async function handleRevertAction(actionId, btnEl) {
         addIgnoredIssues(p.restoredEntries);
       }
     } else if (entry.actionType === 'fix_duplicate') {
-      for (const cname of (p.savedCanonicalNames || [])) {
-        await api.deleteAttendance({
-          date: p.date,
-          academicYear: p.academicYear,
-          presensiType: p.presensiType,
-          employeeName: cname
-        });
+      if (Array.isArray(p.savedCanonicalItems) && p.savedCanonicalItems.length > 0) {
+        for (const item of p.savedCanonicalItems) {
+          await api.deleteAttendance({
+            date: item.date,
+            academicYear: p.academicYear,
+            presensiType: p.presensiType,
+            employeeName: item.name
+          });
+        }
+      } else {
+        for (const cname of (p.savedCanonicalNames || [])) {
+          await api.deleteAttendance({
+            date: p.date,
+            academicYear: p.academicYear,
+            presensiType: p.presensiType,
+            employeeName: cname
+          });
+        }
       }
       for (const orig of (p.originalRecords || [])) {
         await api.saveAttendance({
-          date: p.date,
+          date: orig.attendance_date || p.date,
           academicYear: p.academicYear,
           recordedBy: orig.recorded_by || 'admin',
           recordedByRole: orig.recorded_by_role || 'admin',
