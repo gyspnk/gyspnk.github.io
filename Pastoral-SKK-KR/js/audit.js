@@ -1,4 +1,4 @@
-import { api, clearApiCache } from './api.js?v=20270101m';
+import { api, clearApiCache } from './api.js?v=20270101n';
 import { CONFIG } from './config.js';
 import { hasRole, getCurrentUser } from './auth.js';
 import { getAvailableYears, getCurrentAcademicYear, loadKaryawanData } from './data-loader.js';
@@ -315,7 +315,7 @@ export function runAuditAnalysis({
       totalDateTypeChecks++;
       let dateHasIssue = false;
 
-      const seenNormCount = new Map();
+      const seenNormRecords = new Map(); // normName -> [records]
       const recordedByGroup = new Map(); // group -> Set(norm)
       const unknownRecords = [];
       const divisionDiffRecords = [];
@@ -323,7 +323,8 @@ export function runAuditAnalysis({
 
       for (const r of dayRecs) {
         const nn = normName(r.employee_name);
-        seenNormCount.set(nn, (seenNormCount.get(nn) || 0) + 1);
+        if (!seenNormRecords.has(nn)) seenNormRecords.set(nn, []);
+        seenNormRecords.get(nn).push(r);
 
         if (r.status && !statusSet.has(r.status)) {
           invalidStatusNames.push(`${r.employee_name} (${r.status})`);
@@ -368,11 +369,28 @@ export function runAuditAnalysis({
         }
       }
 
-      // 1. Duplicate normalized name warning
-      const dupes = [...seenNormCount.entries()].filter(([, cnt]) => cnt > 1);
+      // 1. Duplicate normalized name warning (with full records for 1-click deduplication & revert)
+      const dupeEntries = [...seenNormRecords.entries()].filter(([, list]) => list.length > 1);
       const dupIgKey = makeIssueIgnoreKey(academicYear || (dayRecs[0]?.academic_year || ''), 'duplicate_name', pType, date, '*');
-      if (dupes.length > 0 && !(ignoredIssueKeys && ignoredIssueKeys.has(dupIgKey))) {
+      if (dupeEntries.length > 0 && !(ignoredIssueKeys && ignoredIssueKeys.has(dupIgKey))) {
         dateHasIssue = true;
+        const duplicateGroups = dupeEntries.map(([nn, list]) => {
+          const sorted = [...list].sort((a, b) => (b.id || 0) - (a.id || 0));
+          const masterEntry = masterByNorm.get(nn);
+          // Prefer a real attendance status over auto tidak_hadir_tk; otherwise newest id
+          const bestRec = sorted.find(r => r.status && r.status !== 'tidak_hadir_tk') || sorted[0];
+          const canonicalName = masterEntry ? masterEntry.name : String(bestRec.employee_name || '').trim().replace(/\s+/g, ' ');
+          const canonicalDivision = masterEntry ? masterEntry.group : (normGroup(bestRec.employee_division) || '');
+          return {
+            normName: nn,
+            canonicalName,
+            canonicalDivision,
+            canonicalPosition: masterEntry?.member?.position || bestRec.employee_position || '',
+            canonicalStatus: masterEntry?.member?.status || bestRec.employee_status || '',
+            chosenRecord: bestRec,
+            records: sorted
+          };
+        });
         issues.push({
           id: `dup|${pType}|${date}`,
           severity: 'warning',
@@ -384,11 +402,12 @@ export function runAuditAnalysis({
           presensiIcon: meta.icon || '📋',
           groupNoun,
           isSiswa,
-          title: `${dupes.length} nama terduplikasi pada hari yang sama`,
-          summary: dupes.slice(0, 5).map(([n, c]) => `${n} (${c}x)`).join(', '),
+          title: `${duplicateGroups.length} nama terduplikasi pada hari yang sama`,
+          summary: duplicateGroups.slice(0, 5).map(g => `${g.canonicalName} (${g.records.length}x)`).join(', '),
           missingGroups: [],
           recordedGroups: [],
-          details: dupes.map(([n, c]) => `${n} tercatat ${c} kali`),
+          duplicateGroups,
+          details: duplicateGroups.map(g => `${g.canonicalName} (${g.records.length}x): ${g.records.map(r => `"${r.employee_name}" [${r.status}]`).join(' vs ')}`),
           actionDivision: 'all'
         });
       }
@@ -1471,6 +1490,99 @@ async function handleIgnoreUnknowns(issue, specificName = null, scope = 'date') 
   showAuditToast(`🙈 ${targets.length} nama diabaikan untuk ${scopeText}. Kelola di tab "Abaikan Master Data".`);
 }
 
+async function handleFixDuplicates(issue, btnEl) {
+  const user = getCurrentUser();
+  const yearLabel = document.getElementById('audit-year')?.value || auditCurrentYearObj?.label || '';
+  const groups = issue.duplicateGroups || [];
+  if (!user || !yearLabel || !groups.length) return;
+
+  const previewLines = groups.slice(0, 6).map(g =>
+    `• ${g.canonicalName} (${g.records.length}x → 1 record: status ${g.chosenRecord.status})`
+  ).join('\n');
+
+  const ok = confirm(
+    `Gabungkan & hapus duplikat nama pada ${formatDateID(issue.date)} (${issue.presensiLabel})?\n\n${previewLines}${groups.length > 6 ? `\n+${groups.length - 6} lainnya` : ''}\n\n1 record terbaik per nama akan dipertahankan (mengikuti nama Master Data), dan bisa di-revert kapan saja di Riwayat Aksi.`
+  );
+  if (!ok) return;
+
+  const origText = btnEl ? btnEl.textContent : '';
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Merapikan...'; }
+  if (window.showLoading) window.showLoading();
+
+  try {
+    const allOriginalRecords = [];
+    const savedCanonicalNames = [];
+
+    for (const g of groups) {
+      const uniqueRawNames = [...new Set(g.records.map(r => r.employee_name))];
+      g.records.forEach(r => allOriginalRecords.push({
+        employee_name: r.employee_name,
+        employee_position: r.employee_position || '',
+        employee_division: r.employee_division || '',
+        employee_status: r.employee_status || '',
+        status: r.status,
+        notes: r.notes || '',
+        recorded_by: r.recorded_by || user.username,
+        recorded_by_role: r.recorded_by_role || user.role
+      }));
+
+      // Delete all raw duplicate name variants for this person on this date
+      for (const rawName of uniqueRawNames) {
+        await api.deleteAttendance({
+          date: issue.date,
+          academicYear: yearLabel,
+          presensiType: issue.presensiType,
+          employeeName: rawName
+        });
+      }
+
+      // Merge any unique non-empty notes
+      const mergedNotes = [...new Set(g.records.map(r => String(r.notes || '').trim()).filter(Boolean))].join(' | ');
+      const chosen = g.chosenRecord;
+      await api.saveAttendance({
+        date: issue.date,
+        academicYear: yearLabel,
+        recordedBy: chosen.recorded_by || user.username,
+        recordedByRole: chosen.recorded_by_role || user.role,
+        presensiType: issue.presensiType,
+        records: [{
+          employee_name: g.canonicalName,
+          employee_position: g.canonicalPosition,
+          employee_division: g.canonicalDivision,
+          employee_status: g.canonicalStatus,
+          status: chosen.status,
+          notes: mergedNotes
+        }]
+      });
+      savedCanonicalNames.push(g.canonicalName);
+    }
+
+    recordAuditAction({
+      actionType: 'fix_duplicate',
+      label: 'Hapus Duplikat Nama',
+      summary: `${formatDateID(issue.date)} • ${issue.presensiLabel} • ${groups.length} nama dirapikan (${allOriginalRecords.length} → ${groups.length} record)`,
+      details: groups.slice(0, 6).map(g => `${g.canonicalName}: ${g.records.length} record digabung jadi 1 (${g.chosenRecord.status})`),
+      revertPayload: {
+        date: issue.date,
+        academicYear: yearLabel,
+        presensiType: issue.presensiType,
+        savedCanonicalNames,
+        originalRecords: allOriginalRecords
+      }
+    });
+
+    clearApiCache();
+    await loadAudit(true);
+    showAuditToast(`✅ Berhasil merapikan ${groups.length} nama duplikat pada ${formatDateID(issue.date)}.`);
+  } catch (err) {
+    showAuditToast(`❌ Gagal merapikan duplikat: ${err.message}`, true);
+    alert(`Gagal merapikan duplikat: ${err.message}`);
+    if (btnEl) { btnEl.disabled = false; btnEl.textContent = origText; }
+  } finally {
+    if (window.hideLoading) window.hideLoading();
+  }
+}
+
 function renderAuditList() {
   const listEl = document.getElementById('audit-list');
   if (!listEl) return;
@@ -1585,10 +1697,17 @@ function renderAuditList() {
       if (btns.length > 0) {
         actionBarHtml = `<div class="audit-fix-bar">${btns.join('')}</div>`;
       }
-    } else if (item.kind === 'off_schedule' || item.kind === 'duplicate_name') {
+    } else if (item.kind === 'duplicate_name') {
       actionBarHtml = `
         <div class="audit-fix-bar">
-          <button class="btn btn-text btn-sm audit-ignore-issue-btn" data-issue-id="${escapeHtml(item.id)}" title="Abaikan peringatan ini (bisa diaktifkan kembali di tab Data Diabaikan)">🙈 Abaikan Peringatan Ini</button>
+          <button class="btn btn-primary btn-sm audit-fix-dup-btn" data-issue-id="${escapeHtml(item.id)}">🧹 Gabungkan &amp; Hapus Duplikat (${(item.duplicateGroups || []).length})</button>
+          <button class="btn btn-text btn-sm audit-ignore-issue-btn" data-issue-id="${escapeHtml(item.id)}" title="Abaikan peringatan ini (bisa diaktifkan kembali di tab Peringatan Diabaikan)">🙈 Abaikan</button>
+        </div>
+      `;
+    } else if (item.kind === 'off_schedule') {
+      actionBarHtml = `
+        <div class="audit-fix-bar">
+          <button class="btn btn-text btn-sm audit-ignore-issue-btn" data-issue-id="${escapeHtml(item.id)}" title="Abaikan peringatan ini (bisa diaktifkan kembali di tab Peringatan Diabaikan)">🙈 Abaikan Peringatan Ini</button>
         </div>
       `;
     }
@@ -1661,6 +1780,13 @@ function renderAuditList() {
       const sel = listEl.querySelector(`.audit-unknown-select[data-issue-id="${CSS.escape(issue.id)}"]`);
       const targetName = (sel && sel.value !== '__ALL__') ? sel.value : null;
       handleIgnoreUnknowns(issue, targetName, btn.dataset.scope || 'date');
+    };
+  });
+
+  listEl.querySelectorAll('.audit-fix-dup-btn').forEach(btn => {
+    btn.onclick = () => {
+      const issue = issueById.get(btn.dataset.issueId);
+      if (issue) handleFixDuplicates(issue, btn);
     };
   });
 
@@ -1824,6 +1950,32 @@ async function handleRevertAction(actionId, btnEl) {
     } else if (entry.actionType === 'unignore_issue') {
       if (Array.isArray(p.restoredEntries) && p.restoredEntries.length > 0) {
         addIgnoredIssues(p.restoredEntries);
+      }
+    } else if (entry.actionType === 'fix_duplicate') {
+      for (const cname of (p.savedCanonicalNames || [])) {
+        await api.deleteAttendance({
+          date: p.date,
+          academicYear: p.academicYear,
+          presensiType: p.presensiType,
+          employeeName: cname
+        });
+      }
+      for (const orig of (p.originalRecords || [])) {
+        await api.saveAttendance({
+          date: p.date,
+          academicYear: p.academicYear,
+          recordedBy: orig.recorded_by || 'admin',
+          recordedByRole: orig.recorded_by_role || 'admin',
+          presensiType: p.presensiType,
+          records: [{
+            employee_name: orig.employee_name,
+            employee_position: orig.employee_position || '',
+            employee_division: orig.employee_division || '',
+            employee_status: orig.employee_status || '',
+            status: orig.status,
+            notes: orig.notes || ''
+          }]
+        });
       }
     } else if (entry.actionType === 'unignore_bulk') {
       if (Array.isArray(p.restoredIssues) && p.restoredIssues.length > 0) addIgnoredIssues(p.restoredIssues);
