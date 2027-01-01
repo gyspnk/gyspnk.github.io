@@ -1,4 +1,4 @@
-import { api, clearApiCache } from './api.js';
+import { api, clearApiCache } from './api.js?v=20270101c';
 import { CONFIG } from './config.js';
 import { hasRole } from './auth.js';
 import { getAvailableYears, getCurrentAcademicYear, loadKaryawanData } from './data-loader.js';
