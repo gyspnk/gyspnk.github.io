@@ -1,4 +1,4 @@
-import { api, clearApiCache } from './api.js?v=20270101h';
+import { api, clearApiCache } from './api.js?v=20270101i';
 import { CONFIG } from './config.js';
 import { hasRole, getCurrentUser } from './auth.js';
 import { getAvailableYears, getCurrentAcademicYear, loadKaryawanData } from './data-loader.js';
@@ -245,19 +245,20 @@ export function runAuditAnalysis({
     const groupNoun = isSiswa ? 'Kelas' : 'Jenjang/Divisi';
 
     const masterList = masterByType[pType] || [];
-    const expectedGroups = new Map(); // groupName -> [{ norm, name, member }]
+    const expectedGroups = new Map(); // groupKey(lower) -> { label, members: [{ norm, name, member }] }
     const masterByNorm = new Map();
 
     for (const m of masterList) {
       const grp = normGroup(m.division) || 'Tanpa Divisi';
+      const grpKey = grp.toLowerCase();
       const nn = normName(m.name);
       if (!nn) continue;
-      masterByNorm.set(nn, { name: m.name, group: grp, member: m });
-      if (!expectedGroups.has(grp)) expectedGroups.set(grp, []);
-      expectedGroups.get(grp).push({ norm: nn, name: m.name, member: m });
+      masterByNorm.set(nn, { name: m.name, group: grp, groupKey: grpKey, member: m });
+      if (!expectedGroups.has(grpKey)) expectedGroups.set(grpKey, { label: grp, members: [] });
+      expectedGroups.get(grpKey).members.push({ norm: nn, name: m.name, member: m });
     }
 
-    const expectedGroupNames = [...expectedGroups.keys()].sort((a, b) => a.localeCompare(b, 'id'));
+    const expectedGroupKeys = [...expectedGroups.keys()].sort((a, b) => expectedGroups.get(a).label.localeCompare(expectedGroups.get(b).label, 'id'));
     const allowedDays = Array.isArray(allowedDaysMap[pType]) && allowedDaysMap[pType].length > 0
       ? allowedDaysMap[pType]
       : null;
@@ -285,10 +286,10 @@ export function runAuditAnalysis({
 
         const masterEntry = masterByNorm.get(nn);
         const recGroup = normGroup(r.employee_division);
-        const effectiveGroup = masterEntry ? masterEntry.group : (recGroup || 'Tanpa Divisi');
+        const effectiveGroupKey = masterEntry ? masterEntry.groupKey : (recGroup || 'Tanpa Divisi').toLowerCase();
 
-        if (!recordedByGroup.has(effectiveGroup)) recordedByGroup.set(effectiveGroup, new Set());
-        recordedByGroup.get(effectiveGroup).add(nn);
+        if (!recordedByGroup.has(effectiveGroupKey)) recordedByGroup.set(effectiveGroupKey, new Set());
+        recordedByGroup.get(effectiveGroupKey).add(nn);
 
         if (masterList.length > 0) {
           if (!masterEntry) {
@@ -340,13 +341,15 @@ export function runAuditAnalysis({
       }
 
       // 2. Missing divisions/classes ONLY (0/total). Partial input is normal and NOT flagged!
-      if (expectedGroupNames.length > 0) {
+      if (expectedGroupKeys.length > 0) {
         const missingGroups = [];
         const recordedGroups = [];
 
-        for (const grp of expectedGroupNames) {
-          const members = expectedGroups.get(grp);
-          const recSet = recordedByGroup.get(grp) || new Set();
+        for (const grpKey of expectedGroupKeys) {
+          const entry = expectedGroups.get(grpKey);
+          const grp = entry.label;
+          const members = entry.members;
+          const recSet = recordedByGroup.get(grpKey) || new Set();
           const matchedCount = Math.max(
             members.filter(m => recSet.has(m.norm)).length,
             recSet.size
@@ -373,7 +376,7 @@ export function runAuditAnalysis({
             presensiIcon: meta.icon || '📋',
             groupNoun,
             isSiswa,
-            title: `${missingGroups.length} dari ${expectedGroupNames.length} ${groupNoun.toLowerCase()} belum ada input sama sekali`,
+            title: `${missingGroups.length} dari ${expectedGroupKeys.length} ${groupNoun.toLowerCase()} belum ada input sama sekali`,
             summary: `Belum diinput: ${missingGroups.map(g => `${g.group} (0/${g.total})`).join(', ')}`,
             missingGroups,
             recordedGroups,
@@ -600,31 +603,24 @@ async function fetchAndAnalyze({ yearLabel, typeFilter, startDate, endDate, forc
   const yearObj = auditYears.find(y => y.label === yearLabel) || auditYears[0];
   auditCurrentYearObj = yearObj || null;
 
-  const attParams = { academicYear: yearLabel, _noCache: forceFresh };
-  if (startDate) attParams.startDate = startDate;
-  if (endDate) attParams.endDate = endDate;
-  if (typeFilter && typeFilter !== 'all') attParams.presensiType = typeFilter;
+  // Query attendance per presensiType in parallel so each query is indexed & never truncated
+  const typeKeys = (typeFilter && typeFilter !== 'all')
+    ? [typeFilter]
+    : CONFIG.PRESENSI_TYPES.map(t => t.value);
 
-  const [recordsRaw, presensiConfigRaw] = await Promise.all([
-    api.getAttendance(attParams),
-    api.getPresensiConfig().catch(() => [])
+  const [presensiConfigRaw, perTypeRecords, masterLists] = await Promise.all([
+    api.getPresensiConfig().catch(() => []),
+    Promise.all(typeKeys.map(tKey => {
+      const p = { academicYear: yearLabel, presensiType: tKey, _noCache: forceFresh };
+      if (startDate) p.startDate = startDate;
+      if (endDate) p.endDate = endDate;
+      return api.getAttendance(p).catch(() => []);
+    })),
+    Promise.all(typeKeys.map(tKey => yearObj ? loadKaryawanData(yearObj, tKey).catch(() => []) : Promise.resolve([])))
   ]);
 
-  const records = Array.isArray(recordsRaw) ? recordsRaw : [];
+  const records = perTypeRecords.flatMap(arr => Array.isArray(arr) ? arr : []);
   auditRecordsCache = records;
-
-  const typeKeysSet = new Set();
-  if (typeFilter && typeFilter !== 'all') {
-    typeKeysSet.add(typeFilter);
-  } else {
-    CONFIG.PRESENSI_TYPES.forEach(t => typeKeysSet.add(t.value));
-    records.forEach(r => typeKeysSet.add(r.presensi_type || 'renungan_harian'));
-  }
-  const typeKeys = [...typeKeysSet];
-
-  const masterLists = await Promise.all(
-    typeKeys.map(tKey => yearObj ? loadKaryawanData(yearObj, tKey).catch(() => []) : Promise.resolve([]))
-  );
 
   const masterByType = {};
   typeKeys.forEach((tKey, idx) => {
