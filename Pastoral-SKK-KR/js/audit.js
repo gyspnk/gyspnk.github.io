@@ -13,6 +13,10 @@ function normName(str) {
   return String(str || '').trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
+function normGroup(str) {
+  return String(str || '').trim().replace(/\s+/g, ' ');
+}
+
 function escapeHtml(str) {
   return String(str || '')
     .replace(/&/g, '&amp;')
@@ -38,13 +42,50 @@ function getDayOfWeek(isoDate) {
   return isNaN(d.getTime()) ? -1 : d.getDay();
 }
 
+function fmtLocalDate(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function getDateRangePreset(days) {
   const end = new Date();
-  const endStr = end.toISOString().slice(0, 10);
-  if (!days || days === 'all') return { start: '', end: endStr };
+  const endStr = fmtLocalDate(end);
+  if (!days || days === 'all') return { start: '', end: '' };
   const start = new Date();
   start.setDate(start.getDate() - Number(days));
-  return { start: start.toISOString().slice(0, 10), end: endStr };
+  return { start: fmtLocalDate(start), end: endStr };
+}
+
+/**
+ * Normalize /api/presensi-config response:
+ * Worker returns Array<{ presensi_type, allowed_days: "1,2,3,4,5" }>,
+ * while unit tests may pass { renungan_harian: [1,2,3,4,5] }.
+ */
+export function normalizePresensiConfig(raw) {
+  const out = {};
+  if (Array.isArray(raw)) {
+    for (const c of raw) {
+      if (!c || !c.presensi_type) continue;
+      if (Array.isArray(c.allowed_days)) {
+        out[c.presensi_type] = c.allowed_days.map(Number).filter(n => !isNaN(n));
+      } else {
+        out[c.presensi_type] = String(c.allowed_days || '')
+          .split(',')
+          .map(s => s.trim())
+          .filter(Boolean)
+          .map(Number)
+          .filter(n => !isNaN(n));
+      }
+    }
+  } else if (raw && typeof raw === 'object') {
+    for (const [k, v] of Object.entries(raw)) {
+      if (Array.isArray(v)) {
+        out[k] = v.map(Number).filter(n => !isNaN(n));
+      } else if (typeof v === 'string') {
+        out[k] = v.split(',').map(s => s.trim()).filter(Boolean).map(Number).filter(n => !isNaN(n));
+      }
+    }
+  }
+  return out;
 }
 
 /**
@@ -66,16 +107,23 @@ export function runAuditAnalysis({
   const issues = [];
   const typeMap = new Map(typesMeta.map(t => [t.value, t]));
   const statusSet = new Set(validStatuses || CONFIG.ATTENDANCE_STATUSES.map(s => s.value));
+  const allowedDaysMap = normalizePresensiConfig(presensiConfig);
 
   // Group records by (presensiType -> date -> list)
   const byTypeDate = new Map();
   const uniqueDates = new Set();
+  const countsByType = {};
+  let minDate = '';
+  let maxDate = '';
 
   for (const r of records) {
     const pType = r.presensi_type || 'renungan_harian';
     const date = String(r.attendance_date || '').slice(0, 10);
     if (!date) continue;
     uniqueDates.add(date);
+    if (!minDate || date < minDate) minDate = date;
+    if (!maxDate || date > maxDate) maxDate = date;
+    countsByType[pType] = (countsByType[pType] || 0) + 1;
     if (!byTypeDate.has(pType)) byTypeDate.set(pType, new Map());
     const dateMap = byTypeDate.get(pType);
     if (!dateMap.has(date)) dateMap.set(date, []);
@@ -86,16 +134,21 @@ export function runAuditAnalysis({
   let cleanDateTypeChecks = 0;
 
   for (const [pType, dateMap] of byTypeDate.entries()) {
-    const meta = typeMap.get(pType) || { value: pType, label: CONFIG.PRESENSI_TYPE_LABELS[pType] || pType, icon: '📋', category: CONFIG.isSiswaType(pType) ? 'siswa' : 'guru' };
+    const meta = typeMap.get(pType) || {
+      value: pType,
+      label: CONFIG.PRESENSI_TYPE_LABELS[pType] || pType,
+      icon: '📋',
+      category: CONFIG.isSiswaType(pType) ? 'siswa' : 'guru'
+    };
     const isSiswa = meta.category === 'siswa' || CONFIG.isSiswaType(pType);
     const groupNoun = isSiswa ? 'Kelas' : 'Jenjang/Divisi';
 
     const masterList = masterByType[pType] || [];
-    const expectedGroups = new Map(); // groupName -> Set(normName) + original names
+    const expectedGroups = new Map(); // groupName -> [{ norm, name }]
     const masterByNorm = new Map();
 
     for (const m of masterList) {
-      const grp = String(m.division || '').trim() || 'Tanpa Divisi';
+      const grp = normGroup(m.division) || 'Tanpa Divisi';
       const nn = normName(m.name);
       if (!nn) continue;
       masterByNorm.set(nn, { name: m.name, group: grp });
@@ -104,7 +157,9 @@ export function runAuditAnalysis({
     }
 
     const expectedGroupNames = [...expectedGroups.keys()].sort((a, b) => a.localeCompare(b, 'id'));
-    const allowedDays = Array.isArray(presensiConfig[pType]) ? presensiConfig[pType] : null;
+    const allowedDays = Array.isArray(allowedDaysMap[pType]) && allowedDaysMap[pType].length > 0
+      ? allowedDaysMap[pType]
+      : null;
 
     const sortedDates = [...dateMap.keys()].sort((a, b) => b.localeCompare(a));
 
@@ -113,9 +168,7 @@ export function runAuditAnalysis({
       totalDateTypeChecks++;
       let dateHasIssue = false;
 
-      // 1. Check duplicate normalized names & invalid statuses & master mismatch
       const seenNormCount = new Map();
-      const recordedNorms = new Set();
       const recordedByGroup = new Map(); // group -> Set(norm)
       const unknownNames = [];
       const divisionDiffs = [];
@@ -124,14 +177,13 @@ export function runAuditAnalysis({
       for (const r of dayRecs) {
         const nn = normName(r.employee_name);
         seenNormCount.set(nn, (seenNormCount.get(nn) || 0) + 1);
-        recordedNorms.add(nn);
 
         if (r.status && !statusSet.has(r.status)) {
           invalidStatusNames.push(`${r.employee_name} (${r.status})`);
         }
 
         const masterEntry = masterByNorm.get(nn);
-        const recGroup = String(r.employee_division || '').trim();
+        const recGroup = normGroup(r.employee_division);
         const effectiveGroup = masterEntry ? masterEntry.group : (recGroup || 'Tanpa Divisi');
 
         if (!recordedByGroup.has(effectiveGroup)) recordedByGroup.set(effectiveGroup, new Set());
@@ -142,13 +194,13 @@ export function runAuditAnalysis({
             unknownNames.push(r.employee_name);
           } else if (!recGroup) {
             divisionDiffs.push(`${r.employee_name} (divisi kosong, master: ${masterEntry.group})`);
-          } else if (recGroup !== masterEntry.group) {
+          } else if (recGroup.toLowerCase() !== masterEntry.group.toLowerCase()) {
             divisionDiffs.push(`${r.employee_name} (record: ${recGroup} vs master: ${masterEntry.group})`);
           }
         }
       }
 
-      // Duplicate normalized name warning
+      // 1. Duplicate normalized name warning
       const dupes = [...seenNormCount.entries()].filter(([, cnt]) => cnt > 1);
       if (dupes.length > 0) {
         dateHasIssue = true;
@@ -172,7 +224,7 @@ export function runAuditAnalysis({
         });
       }
 
-      // 2. Check missing & partial divisions/classes across active master groups
+      // 2. Missing & partial divisions/classes across active master groups
       if (expectedGroupNames.length > 0) {
         const missingGroups = [];
         const partialGroups = [];
@@ -241,9 +293,9 @@ export function runAuditAnalysis({
         }
       }
 
-      // 3. Check off-schedule weekday
+      // 3. Off-schedule weekday
       const dow = getDayOfWeek(date);
-      if (allowedDays && allowedDays.length > 0 && dow >= 0 && !allowedDays.includes(dow)) {
+      if (allowedDays && dow >= 0 && !allowedDays.includes(dow)) {
         dateHasIssue = true;
         const allowedLabels = allowedDays.map(d => CONFIG.DAY_NAMES[d] || d).join(', ');
         issues.push({
@@ -307,7 +359,6 @@ export function runAuditAnalysis({
     }
   }
 
-  // Sort: critical first, then warning, then info; newest date first within same severity
   const sevRank = { critical: 0, warning: 1, info: 2 };
   issues.sort((a, b) => {
     const sr = (sevRank[a.severity] ?? 9) - (sevRank[b.severity] ?? 9);
@@ -318,7 +369,7 @@ export function runAuditAnalysis({
   const criticalCount = issues.filter(i => i.severity === 'critical').length;
   const warningCount = issues.filter(i => i.severity === 'warning').length;
   const infoCount = issues.filter(i => i.severity === 'info').length;
-  const score = totalDateTypeChecks > 0 ? Math.round((cleanDateTypeChecks / totalDateTypeChecks) * 100) : 100;
+  const score = totalDateTypeChecks > 0 ? Math.round((cleanDateTypeChecks / totalDateTypeChecks) * 100) : null;
 
   return {
     issues,
@@ -330,7 +381,10 @@ export function runAuditAnalysis({
       criticalCount,
       warningCount,
       infoCount,
-      score
+      score,
+      minDate,
+      maxDate,
+      countsByType
     }
   };
 }
@@ -349,10 +403,6 @@ function updateSidebarBadge(summary) {
 }
 
 async function fetchAndAnalyze({ yearLabel, typeFilter, startDate, endDate }) {
-  const typesToAudit = (typeFilter && typeFilter !== 'all')
-    ? CONFIG.PRESENSI_TYPES.filter(t => t.value === typeFilter)
-    : [...CONFIG.PRESENSI_TYPES];
-
   const yearObj = auditYears.find(y => y.label === yearLabel) || auditYears[0];
 
   const attParams = { academicYear: yearLabel };
@@ -360,21 +410,36 @@ async function fetchAndAnalyze({ yearLabel, typeFilter, startDate, endDate }) {
   if (endDate) attParams.endDate = endDate;
   if (typeFilter && typeFilter !== 'all') attParams.presensiType = typeFilter;
 
-  const [records, presensiConfig, ...masterLists] = await Promise.all([
+  const [recordsRaw, presensiConfigRaw] = await Promise.all([
     api.getAttendance(attParams),
-    api.getPresensiConfig().catch(() => ({})),
-    ...typesToAudit.map(t => yearObj ? loadKaryawanData(yearObj, t.value).catch(() => []) : Promise.resolve([]))
+    api.getPresensiConfig().catch(() => [])
   ]);
 
+  const records = Array.isArray(recordsRaw) ? recordsRaw : [];
+
+  // Collect all presensi types to load master data for: configured + any type present in records
+  const typeKeysSet = new Set();
+  if (typeFilter && typeFilter !== 'all') {
+    typeKeysSet.add(typeFilter);
+  } else {
+    CONFIG.PRESENSI_TYPES.forEach(t => typeKeysSet.add(t.value));
+    records.forEach(r => typeKeysSet.add(r.presensi_type || 'renungan_harian'));
+  }
+  const typeKeys = [...typeKeysSet];
+
+  const masterLists = await Promise.all(
+    typeKeys.map(tKey => yearObj ? loadKaryawanData(yearObj, tKey).catch(() => []) : Promise.resolve([]))
+  );
+
   const masterByType = {};
-  typesToAudit.forEach((t, idx) => {
-    masterByType[t.value] = masterLists[idx] || [];
+  typeKeys.forEach((tKey, idx) => {
+    masterByType[tKey] = masterLists[idx] || [];
   });
 
   return runAuditAnalysis({
-    records: Array.isArray(records) ? records : [],
+    records,
     masterByType,
-    presensiConfig: presensiConfig || {},
+    presensiConfig: presensiConfigRaw,
     typesMeta: CONFIG.PRESENSI_TYPES
   });
 }
@@ -385,17 +450,31 @@ export async function refreshAuditBadge() {
     if (!auditYears.length) auditYears = await getAvailableYears();
     const curYear = getCurrentAcademicYear(auditYears);
     if (!curYear) return;
-    const { start, end } = getDateRangePreset(30);
+    // Scan full current academic year so holiday gaps never hide real issues
     const { summary } = await fetchAndAnalyze({
       yearLabel: curYear.label,
       typeFilter: 'all',
-      startDate: start,
-      endDate: end
+      startDate: '',
+      endDate: ''
     });
     updateSidebarBadge(summary);
   } catch {
     // Non-blocking background badge check
   }
+}
+
+function populateAuditTypeDropdown() {
+  const typeSel = document.getElementById('audit-type');
+  if (!typeSel) return;
+  const prev = typeSel.value || 'all';
+  typeSel.innerHTML = '<option value="all">Semua Kategori</option>';
+  CONFIG.PRESENSI_TYPES.forEach(t => {
+    const opt = document.createElement('option');
+    opt.value = t.value;
+    opt.textContent = `${t.icon || '📋'} ${t.label}`;
+    typeSel.appendChild(opt);
+  });
+  if ([...typeSel.options].some(o => o.value === prev)) typeSel.value = prev;
 }
 
 export async function initAudit() {
@@ -416,31 +495,16 @@ export async function initAudit() {
     });
   }
 
-  const typeSel = document.getElementById('audit-type');
-  if (typeSel) {
-    typeSel.innerHTML = '<option value="all">Semua Kategori</option>';
-    CONFIG.PRESENSI_TYPES.forEach(t => {
-      const opt = document.createElement('option');
-      opt.value = t.value;
-      opt.textContent = `${t.icon || '📋'} ${t.label}`;
-      typeSel.appendChild(opt);
-    });
-  }
+  populateAuditTypeDropdown();
 
-  // Default 30 days
-  const { start, end } = getDateRangePreset(30);
+  // Default to full academic year ("Semua") so real inconsistencies are immediately detected
   const startInput = document.getElementById('audit-start-date');
   const endInput = document.getElementById('audit-end-date');
-  if (startInput && !startInput.value) startInput.value = start;
-  if (endInput && !endInput.value) endInput.value = end;
-
-  // Bind controls
-  ['audit-year', 'audit-type', 'audit-start-date', 'audit-end-date'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.onchange = () => loadAudit(false);
-  });
+  if (startInput) startInput.value = '';
+  if (endInput) endInput.value = '';
 
   document.querySelectorAll('.audit-preset-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.days === 'all');
     btn.onclick = () => {
       document.querySelectorAll('.audit-preset-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
@@ -449,6 +513,11 @@ export async function initAudit() {
       if (endInput) endInput.value = preset.end;
       loadAudit(false);
     };
+  });
+
+  ['audit-year', 'audit-type', 'audit-start-date', 'audit-end-date'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.onchange = () => loadAudit(false);
   });
 
   ['audit-severity-filter', 'audit-kind-filter'].forEach(id => {
@@ -483,6 +552,8 @@ export async function loadAudit(forceFresh = false) {
 
   try {
     if (forceFresh) clearApiCache();
+    populateAuditTypeDropdown();
+
     const yearLabel = document.getElementById('audit-year')?.value || '';
     const typeFilter = document.getElementById('audit-type')?.value || 'all';
     const startDate = document.getElementById('audit-start-date')?.value || '';
@@ -497,7 +568,10 @@ export async function loadAudit(forceFresh = false) {
     renderAuditList();
 
     if (statusEl) {
-      statusEl.textContent = `Terakhir dipindai: ${new Date().toLocaleTimeString('id-ID')} • ${summary.totalRecords.toLocaleString('id-ID')} record presensi dianalisis (mode baca saja — data aman).`;
+      const spanInfo = summary.minDate && summary.maxDate
+        ? ` • Rentang data: ${formatDateID(summary.minDate)} s/d ${formatDateID(summary.maxDate)}`
+        : '';
+      statusEl.textContent = `Terakhir dipindai: ${new Date().toLocaleTimeString('id-ID')} • ${summary.totalRecords.toLocaleString('id-ID')} record presensi dianalisis${spanInfo} (mode baca saja — data aman).`;
     }
   } catch (err) {
     if (listEl) listEl.innerHTML = `<div class="audit-empty audit-error">Gagal memuat audit data: ${escapeHtml(err.message)}</div>`;
@@ -511,7 +585,7 @@ function renderAuditSummary(s) {
     const el = document.getElementById(id);
     if (el) el.textContent = val;
   };
-  setText('audit-kpi-score', `${s.score}%`);
+  setText('audit-kpi-score', s.score === null ? '—' : `${s.score}%`);
   setText('audit-kpi-dates', String(s.auditedDates));
   setText('audit-kpi-critical', String(s.criticalCount));
   setText('audit-kpi-warning', String(s.warningCount));
@@ -548,6 +622,10 @@ function renderAuditList() {
 
   const filtered = getFilteredIssues();
   if (!filtered.length) {
+    if (auditSummary && auditSummary.totalRecords === 0) {
+      listEl.innerHTML = '<div class="audit-empty">ℹ️ Belum ada record presensi pada tahun ajaran & rentang tanggal yang dipilih (0 record). Coba ubah Tahun Ajaran atau klik preset <strong>Semua</strong>.</div>';
+      return;
+    }
     const msg = auditIssues.length === 0
       ? 'Tidak ditemukan inkonsistensi data pada rentang tanggal yang dipilih. Semua jenjang/divisi terinput konsisten.'
       : 'Tidak ada temuan yang cocok dengan filter saat ini.';
@@ -635,7 +713,7 @@ function exportAuditCSV() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `Data-Audit-Pastoral-Hub-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `Data-Audit-Pastoral-Hub-${fmtLocalDate(new Date())}.csv`;
   a.click();
   URL.revokeObjectURL(url);
 }
