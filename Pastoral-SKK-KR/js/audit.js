@@ -1,4 +1,4 @@
-import { api, clearApiCache } from './api.js?v=20270101p';
+import { api, clearApiCache } from './api.js?v=20270101q';
 import { CONFIG } from './config.js';
 import { hasRole, getCurrentUser } from './auth.js';
 import { getAvailableYears, getCurrentAcademicYear, loadKaryawanData } from './data-loader.js';
@@ -974,10 +974,15 @@ function getFilteredIssues() {
   });
 }
 
-function showAuditToast(msg, isError = false) {
+function showAuditToast(msg, isError = false, action = null) {
   const statusEl = document.getElementById('audit-status-bar');
   if (statusEl) {
-    statusEl.innerHTML = `<span class="${isError ? 'audit-toast-err' : 'audit-toast-ok'}">${escapeHtml(msg)}</span>`;
+    statusEl.innerHTML = `<span class="${isError ? 'audit-toast-err' : 'audit-toast-ok'}">${escapeHtml(msg)}</span>` +
+      (action ? ` <button type="button" id="audit-status-action-btn" class="btn btn-primary btn-xs" style="margin-left:6px">${escapeHtml(action.label)}</button>` : '');
+    if (action && typeof action.onClick === 'function') {
+      const sb = statusEl.querySelector('#audit-status-action-btn');
+      if (sb) sb.onclick = action.onClick;
+    }
   }
   let flt = document.getElementById('audit-floating-toast');
   if (!flt) {
@@ -986,10 +991,18 @@ function showAuditToast(msg, isError = false) {
     document.body.appendChild(flt);
   }
   flt.className = `audit-floating-toast ${isError ? 'is-error' : 'is-ok'}`;
-  flt.textContent = msg;
+  flt.innerHTML = `<div>${escapeHtml(msg)}</div>` +
+    (action ? `<div style="margin-top:8px"><button type="button" id="audit-toast-action-btn" class="btn btn-xs audit-toast-btn">${escapeHtml(action.label)}</button></div>` : '');
+  if (action && typeof action.onClick === 'function') {
+    const tb = flt.querySelector('#audit-toast-action-btn');
+    if (tb) tb.onclick = () => {
+      clearTimeout(flt._hideTimer);
+      action.onClick();
+    };
+  }
   flt.style.display = 'block';
   clearTimeout(flt._hideTimer);
-  flt._hideTimer = setTimeout(() => { flt.style.display = 'none'; }, isError ? 9000 : 5000);
+  flt._hideTimer = setTimeout(() => { flt.style.display = 'none'; }, action ? 14000 : (isError ? 9000 : 5000));
 }
 
 async function handleAutofixMissing(issue, mode, specificGroup = null, btnEl = null) {
@@ -1565,6 +1578,164 @@ async function handleIgnoreUnknowns(issue, specificName = null, scope = 'date') 
   showAuditToast(`🙈 ${targets.length} nama diabaikan untuk ${scopeText}. Kelola di tab "Abaikan Master Data".`);
 }
 
+async function handleEditMasterData({ presensiType, isSiswa, currentName, sourceNormName = null }) {
+  const yearObj = auditCurrentYearObj || auditYears.find(y => y.label === document.getElementById('audit-year')?.value);
+  const yearLabel = yearObj?.label || document.getElementById('audit-year')?.value || '';
+  if (!yearLabel) return;
+
+  const targetNorm = normName(currentName);
+  const extraNorm = sourceNormName ? normName(sourceNormName) : null;
+
+  // Fetch all master entries (employees or students) for this academic year
+  const allMaster = isSiswa
+    ? await api.getKFStudents({ academicYear: yearLabel }).catch(() => [])
+    : await api.getEmployees({ academicYear: yearLabel }).catch(() => []);
+
+  const matching = (allMaster || []).filter(m => {
+    const mn = normName(m.name);
+    return mn === targetNorm || (extraNorm && mn === extraNorm);
+  });
+
+  if (!matching.length) {
+    alert(`Data master untuk "${currentName}" tidak ditemukan di tahun ajaran ${yearLabel}.`);
+    return;
+  }
+
+  const primary = matching.find(m => m.name === currentName) || matching[0];
+  const dupMasters = matching.filter(m => m.id !== primary.id);
+  const currentGroup = isSiswa ? (primary.class || '') : (primary.division || '');
+
+  // Suggest clean Title Case if currently ALL CAPS or all lowercase
+  const isAllUpperOrLower = primary.name === primary.name.toUpperCase() || primary.name === primary.name.toLowerCase();
+  const suggestedName = isAllUpperOrLower
+    ? primary.name.toLowerCase().replace(/\b\w/g, ch => ch.toUpperCase())
+    : primary.name;
+
+  const newNameRaw = prompt(
+    `Perbaiki Nama di Master Data (${isSiswa ? 'Siswa' : 'Karyawan'} • ${yearLabel}):\n` +
+    (dupMasters.length ? `(Akan sekaligus menghapus ${dupMasters.length} duplikat entri master: ${dupMasters.map(d => d.name).join(', ')})\n` : '') +
+    `Masukkan nama final yang benar:`,
+    suggestedName
+  );
+  if (newNameRaw === null) return;
+  const newName = newNameRaw.trim().replace(/\s+/g, ' ');
+  if (!newName) return;
+
+  const newGroupRaw = prompt(
+    `Perbaiki ${isSiswa ? 'Kelas' : 'Divisi'} di Master Data untuk "${newName}":`,
+    currentGroup
+  );
+  if (newGroupRaw === null) return;
+  const newGroup = newGroupRaw.trim();
+
+  if (window.showLoading) window.showLoading();
+  try {
+    // 1. Delete any duplicate master records for the same person
+    for (const dm of dupMasters) {
+      if (isSiswa) await api.deleteKFStudent(dm.id);
+      else await api.deleteEmployee(dm.id);
+    }
+
+    // 2. Update primary master record
+    if (isSiswa) {
+      await api.updateKFStudent(primary.id, {
+        nis: primary.nis || '',
+        name: newName,
+        studentClass: newGroup,
+        gender: primary.gender || '',
+        religion: primary.religion || ''
+      });
+    } else {
+      await api.updateEmployee(primary.id, {
+        name: newName,
+        position: primary.position || '',
+        division: newGroup,
+        employmentStatus: primary.employment_status || '',
+        presensiActive: primary._presensi_active || { [presensiType]: true }
+      });
+    }
+
+    // 3. Also sync attendance records if name or division changed so everything stays 100% consistent
+    let syncedCount = 0;
+    const oldAttendanceSnapshots = [];
+    const newAttendanceItems = [];
+    if (newName !== primary.name || newGroup !== currentGroup) {
+      const freshAtt = await api.getAttendance({ academicYear: yearLabel, presensiType, _noCache: true }).catch(() => []);
+      const user = getCurrentUser();
+      const matchSet = new Set([targetNorm, normName(newName)]);
+      if (extraNorm) matchSet.add(extraNorm);
+
+      const affected = (freshAtt || []).filter(r =>
+        matchSet.has(normName(r.employee_name)) &&
+        (r.employee_name !== newName || normGroup(r.employee_division) !== newGroup)
+      );
+      for (const r of affected) {
+        const dt = String(r.attendance_date || '').slice(0, 10);
+        if (!dt) continue;
+        oldAttendanceSnapshots.push({
+          attendance_date: dt,
+          employee_name: r.employee_name,
+          employee_position: r.employee_position || '',
+          employee_division: r.employee_division || '',
+          employee_status: r.employee_status || '',
+          status: r.status,
+          notes: r.notes || '',
+          recorded_by: r.recorded_by || user?.username || 'admin',
+          recorded_by_role: r.recorded_by_role || user?.role || 'admin'
+        });
+        await api.deleteAttendance({ date: dt, academicYear: yearLabel, presensiType, employeeName: r.employee_name });
+        await api.saveAttendance({
+          date: dt,
+          academicYear: yearLabel,
+          recordedBy: r.recorded_by || user?.username || 'admin',
+          recordedByRole: r.recorded_by_role || user?.role || 'admin',
+          presensiType,
+          records: [{
+            employee_name: newName,
+            employee_position: isSiswa ? newGroup : (primary.position || r.employee_position || ''),
+            employee_division: newGroup,
+            employee_status: isSiswa ? (primary.nis || r.employee_status || '') : (primary.employment_status || r.employee_status || ''),
+            status: r.status,
+            notes: r.notes || ''
+          }]
+        });
+        newAttendanceItems.push({ date: dt, name: newName });
+        syncedCount++;
+      }
+    }
+
+    recordAuditAction({
+      actionType: 'edit_master',
+      label: 'Perbaiki Master Data',
+      summary: `${yearLabel} • "${primary.name}" → "${newName}" (${newGroup || 'Tanpa Divisi'})${dupMasters.length ? ` • -${dupMasters.length} duplikat master` : ''}${syncedCount ? ` • ${syncedCount} presensi disinkronkan` : ''}`,
+      details: [
+        `Master: "${primary.name}" (${currentGroup || '-'}) → "${newName}" (${newGroup || '-'})`,
+        ...(dupMasters.length ? [`Duplikat master dihapus: ${dupMasters.map(d => d.name).join(', ')}`] : [])
+      ],
+      revertPayload: {
+        yearLabel,
+        yearId: yearObj?.id,
+        presensiType,
+        isSiswa,
+        primaryId: primary.id,
+        prevMaster: primary,
+        deletedMasters: dupMasters,
+        newAttendanceItems,
+        oldAttendanceSnapshots
+      }
+    });
+
+    clearApiCache();
+    await loadAudit(true);
+    showAuditToast(`✅ Master Data "${newName}" (${newGroup || '-'}) diperbarui${dupMasters.length ? `, ${dupMasters.length} duplikat dihapus` : ''}${syncedCount ? `, ${syncedCount} presensi disinkronkan` : ''}.`);
+  } catch (err) {
+    showAuditToast(`❌ Gagal perbaiki Master Data: ${err.message}`, true);
+    alert(`Gagal perbaiki Master Data: ${err.message}`);
+  } finally {
+    if (window.hideLoading) window.hideLoading();
+  }
+}
+
 async function handleMergeCanonicalName(issue, targetNormName, masterName, btnEl, batchAllDates = false, sourceNormName = null) {
   const user = getCurrentUser();
   const yearLabel = document.getElementById('audit-year')?.value || auditCurrentYearObj?.label || '';
@@ -1686,7 +1857,19 @@ async function handleMergeCanonicalName(issue, targetNormName, masterName, btnEl
 
     clearApiCache();
     await loadAudit(true);
-    showAuditToast(`✅ Berhasil menggabungkan & menyamakan nama "${canonicalName}" pada ${targetDates.length} tanggal.`);
+    showAuditToast(
+      `✅ Berhasil menggabungkan & menyamakan nama "${canonicalName}" pada ${targetDates.length} tanggal.`,
+      false,
+      {
+        label: `🛠️ Perbaiki Master "${canonicalName}"`,
+        onClick: () => handleEditMasterData({
+          presensiType: issue.presensiType,
+          isSiswa: !!issue.isSiswa,
+          currentName: canonicalName,
+          sourceNormName
+        })
+      }
+    );
   } catch (err) {
     showAuditToast(`❌ Gagal merge nama: ${err.message}`, true);
     alert(`Gagal merge nama: ${err.message}`);
@@ -1849,6 +2032,13 @@ function renderAuditList() {
                   data-batch="1">
                   ⚡ Batch Merge Semua Tgl
                 </button>
+                <button type="button" class="btn btn-text btn-xs audit-edit-master-btn"
+                  data-issue-id="${escapeHtml(item.id)}"
+                  data-master-name="${escapeHtml(d.masterName)}"
+                  data-source-norm="${escapeHtml(d.recordNorm || '')}"
+                  title="Edit / perbaiki langsung entri Master Data untuk ${escapeHtml(d.masterName)}">
+                  🛠️ Perbaiki Master
+                </button>
               </span>
             </li>
           `);
@@ -1874,6 +2064,13 @@ function renderAuditList() {
                   data-master-name="${escapeHtml(d.masterName)}"
                   data-batch="1">
                   ⚡ Batch Merge Semua Tgl
+                </button>
+                <button type="button" class="btn btn-text btn-xs audit-edit-master-btn"
+                  data-issue-id="${escapeHtml(item.id)}"
+                  data-master-name="${escapeHtml(d.masterName)}"
+                  data-source-norm="${escapeHtml(d.recordNorm || '')}"
+                  title="Edit / perbaiki langsung entri Master Data untuk ${escapeHtml(d.masterName)}">
+                  🛠️ Perbaiki Master
                 </button>
               </span>
             </li>
@@ -2057,6 +2254,20 @@ function renderAuditList() {
     };
   });
 
+  listEl.querySelectorAll('.audit-edit-master-btn').forEach(btn => {
+    btn.onclick = () => {
+      const issue = issueById.get(btn.dataset.issueId);
+      if (issue) {
+        handleEditMasterData({
+          presensiType: issue.presensiType,
+          isSiswa: !!issue.isSiswa,
+          currentName: btn.dataset.masterName,
+          sourceNormName: btn.dataset.sourceNorm || null
+        });
+      }
+    };
+  });
+
   listEl.querySelectorAll('.audit-merge-name-btn').forEach(btn => {
     btn.onclick = () => {
       const issue = issueById.get(btn.dataset.issueId);
@@ -2231,6 +2442,60 @@ async function handleRevertAction(actionId, btnEl) {
     } else if (entry.actionType === 'unignore_issue') {
       if (Array.isArray(p.restoredEntries) && p.restoredEntries.length > 0) {
         addIgnoredIssues(p.restoredEntries);
+      }
+    } else if (entry.actionType === 'edit_master') {
+      const pm = p.prevMaster;
+      if (pm) {
+        if (p.isSiswa) {
+          await api.updateKFStudent(p.primaryId, {
+            nis: pm.nis || '',
+            name: pm.name,
+            studentClass: pm.class || '',
+            gender: pm.gender || '',
+            religion: pm.religion || ''
+          });
+        } else {
+          await api.updateEmployee(p.primaryId, {
+            name: pm.name,
+            position: pm.position || '',
+            division: pm.division || '',
+            employmentStatus: pm.employment_status || '',
+            presensiActive: pm._presensi_active || {}
+          });
+        }
+      }
+      for (const dm of (p.deletedMasters || [])) {
+        if (p.isSiswa && p.yearId) {
+          await api.addKFStudent({
+            nis: dm.nis || '', name: dm.name, studentClass: dm.class || '',
+            gender: dm.gender || '', religion: dm.religion || '', academicYearId: p.yearId
+          });
+        } else if (!p.isSiswa && p.yearId) {
+          await api.addEmployee({
+            name: dm.name, position: dm.position || '', division: dm.division || '',
+            employmentStatus: dm.employment_status || '', academicYearId: p.yearId
+          });
+        }
+      }
+      for (const item of (p.newAttendanceItems || [])) {
+        await api.deleteAttendance({ date: item.date, academicYear: p.yearLabel, presensiType: p.presensiType, employeeName: item.name });
+      }
+      for (const orig of (p.oldAttendanceSnapshots || [])) {
+        await api.saveAttendance({
+          date: orig.attendance_date,
+          academicYear: p.yearLabel,
+          recordedBy: orig.recorded_by || 'admin',
+          recordedByRole: orig.recorded_by_role || 'admin',
+          presensiType: p.presensiType,
+          records: [{
+            employee_name: orig.employee_name,
+            employee_position: orig.employee_position || '',
+            employee_division: orig.employee_division || '',
+            employee_status: orig.employee_status || '',
+            status: orig.status,
+            notes: orig.notes || ''
+          }]
+        });
       }
     } else if (entry.actionType === 'fix_duplicate') {
       if (Array.isArray(p.savedCanonicalItems) && p.savedCanonicalItems.length > 0) {

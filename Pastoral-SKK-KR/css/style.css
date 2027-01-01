@@ -2207,3 +2207,6 @@ tbody tr:hover { background: #f8fafc; }
 }
 
 .audit-migrate-btns { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+
+.audit-toast-btn { background: #fff; color: #166534; border: none; font-weight: 700; cursor: pointer; }
+.audit-toast-btn:hover { background: #f0fdf4; }
