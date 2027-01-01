@@ -1,4 +1,4 @@
-import { api, clearApiCache } from './api.js?v=20270101o';
+import { api, clearApiCache } from './api.js?v=20270101p';
 import { CONFIG } from './config.js';
 import { hasRole, getCurrentUser } from './auth.js';
 import { getAvailableYears, getCurrentAcademicYear, loadKaryawanData } from './data-loader.js';
@@ -170,6 +170,44 @@ function normGroup(str) {
   return String(str || '').trim().replace(/\s+/g, ' ');
 }
 
+function levenshtein(a, b) {
+  if (a === b) return 0;
+  const al = a.length, bl = b.length;
+  if (Math.abs(al - bl) > 2) return 99;
+  const dp = new Array(bl + 1);
+  for (let j = 0; j <= bl; j++) dp[j] = j;
+  for (let i = 1; i <= al; i++) {
+    let prev = dp[0];
+    dp[0] = i;
+    let rowMin = dp[0];
+    for (let j = 1; j <= bl; j++) {
+      const tmp = dp[j];
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + cost);
+      prev = tmp;
+      if (dp[j] < rowMin) rowMin = dp[j];
+    }
+    if (rowMin > 2) return 99;
+  }
+  return dp[bl];
+}
+
+function findClosestMasterEntry(nn, masterByNorm) {
+  if (!nn || nn.length < 6) return null;
+  let best = null;
+  let bestDist = 3;
+  for (const [mNorm, entry] of masterByNorm.entries()) {
+    if (mNorm === nn) continue;
+    const d = levenshtein(nn, mNorm);
+    if (d > 0 && d < bestDist) {
+      bestDist = d;
+      best = { ...entry, dist: d };
+      if (d === 1) break;
+    }
+  }
+  return best;
+}
+
 function escapeHtml(str) {
   return String(str || '')
     .replace(/&/g, '&amp;')
@@ -320,6 +358,7 @@ export function runAuditAnalysis({
       const unknownRecords = [];
       const divisionDiffRecords = [];
       const nameCaseDiffRecords = [];
+      const typoMatchRecords = [];
       const invalidStatusNames = [];
 
       for (const r of dayRecs) {
@@ -350,13 +389,26 @@ export function runAuditAnalysis({
               ignoredUnknownKeys.has(igLegacyKey)
             );
             if (!isIgnored) {
-              unknownRecords.push({
-                record: r,
-                name: r.employee_name,
-                division: recGroup,
-                position: r.employee_position || '',
-                employmentStatus: r.employee_status || ''
-              });
+              const closeMaster = findClosestMasterEntry(nn, masterByNorm);
+              if (closeMaster) {
+                typoMatchRecords.push({
+                  record: r,
+                  recordName: r.employee_name,
+                  recordNorm: nn,
+                  masterName: closeMaster.name,
+                  masterNorm: normName(closeMaster.name),
+                  masterDivision: closeMaster.group,
+                  dist: closeMaster.dist
+                });
+              } else {
+                unknownRecords.push({
+                  record: r,
+                  name: r.employee_name,
+                  division: recGroup,
+                  position: r.employee_position || '',
+                  employmentStatus: r.employee_status || ''
+                });
+              }
             }
           } else {
             if (r.employee_name !== masterEntry.name) {
@@ -502,12 +554,16 @@ export function runAuditAnalysis({
       }
 
       // 4. Master data mismatch (with actionable payloads for 1-click fixes)
-      if (unknownRecords.length > 0 || divisionDiffRecords.length > 0 || nameCaseDiffRecords.length > 0 || invalidStatusNames.length > 0) {
+      if (unknownRecords.length > 0 || divisionDiffRecords.length > 0 || nameCaseDiffRecords.length > 0 || typoMatchRecords.length > 0 || invalidStatusNames.length > 0) {
         const parts = [];
         const details = [];
         if (unknownRecords.length > 0) {
           parts.push(`${unknownRecords.length} tidak di master aktif`);
           details.push(`Tidak ada / nonaktif di master: ${unknownRecords.slice(0, 6).map(u => u.name).join(', ')}${unknownRecords.length > 6 ? ` +${unknownRecords.length - 6} lainnya` : ''}`);
+        }
+        if (typoMatchRecords.length > 0) {
+          parts.push(`${typoMatchRecords.length} kemungkinan typo nama`);
+          details.push(...typoMatchRecords.slice(0, 6).map(d => `"${d.recordName}" ≈ Master: "${d.masterName}" (beda ${d.dist} huruf)`));
         }
         if (nameCaseDiffRecords.length > 0) {
           parts.push(`${nameCaseDiffRecords.length} nama beda huruf besar/kecil`);
@@ -542,6 +598,7 @@ export function runAuditAnalysis({
           unknownRecords,
           divisionDiffRecords,
           nameCaseDiffRecords,
+          typoMatchRecords,
           actionDivision: 'all'
         });
       }
@@ -1508,7 +1565,7 @@ async function handleIgnoreUnknowns(issue, specificName = null, scope = 'date') 
   showAuditToast(`🙈 ${targets.length} nama diabaikan untuk ${scopeText}. Kelola di tab "Abaikan Master Data".`);
 }
 
-async function handleMergeCanonicalName(issue, targetNormName, masterName, btnEl, batchAllDates = false) {
+async function handleMergeCanonicalName(issue, targetNormName, masterName, btnEl, batchAllDates = false, sourceNormName = null) {
   const user = getCurrentUser();
   const yearLabel = document.getElementById('audit-year')?.value || auditCurrentYearObj?.label || '';
   if (!user || !yearLabel || !targetNormName) return;
@@ -1528,10 +1585,12 @@ async function handleMergeCanonicalName(issue, targetNormName, masterName, btnEl
     } catch { /* fallback to cache */ }
   }
 
-  // Group all records of this person by date
+  // Group all records of this person (matching canonical OR typo source normName) by date
+  const matchNorms = new Set([targetNormName]);
+  if (sourceNormName) matchNorms.add(sourceNormName);
   const byDate = new Map();
   for (const r of allTypeRecs) {
-    if (normName(r.employee_name) !== targetNormName) continue;
+    if (!matchNorms.has(normName(r.employee_name))) continue;
     const d = String(r.attendance_date || '').slice(0, 10);
     if (!d) continue;
     if (!batchAllDates && d !== issue.date) continue;
@@ -1767,6 +1826,34 @@ function renderAuditList() {
         const uniqNames = [...new Map(item.unknownRecords.map(u => [normName(u.name), u.name])).values()];
         liParts.push(`<li>Tidak ada / nonaktif di master: ${escapeHtml(uniqNames.slice(0, 6).join(', '))}${uniqNames.length > 6 ? ` +${uniqNames.length - 6} lainnya` : ''}</li>`);
       }
+      if (item.typoMatchRecords && item.typoMatchRecords.length > 0) {
+        const uniqTypo = [...new Map(item.typoMatchRecords.map(d => [d.recordNorm, d])).values()];
+        uniqTypo.forEach(d => {
+          liParts.push(`
+            <li class="audit-div-diff-row">
+              <span>Kemungkinan typo (beda ${d.dist} huruf): <code>${escapeHtml(d.recordName)}</code> → Master: <strong>${escapeHtml(d.masterName)}</strong></span>
+              <span class="audit-migrate-btns">
+                <button type="button" class="btn btn-primary btn-xs audit-merge-name-btn"
+                  data-issue-id="${escapeHtml(item.id)}"
+                  data-norm-name="${escapeHtml(d.masterNorm)}"
+                  data-source-norm="${escapeHtml(d.recordNorm)}"
+                  data-master-name="${escapeHtml(d.masterName)}"
+                  data-batch="0">
+                  🔄 Gabung (Tgl Ini)
+                </button>
+                <button type="button" class="btn btn-secondary btn-xs audit-merge-name-btn"
+                  data-issue-id="${escapeHtml(item.id)}"
+                  data-norm-name="${escapeHtml(d.masterNorm)}"
+                  data-source-norm="${escapeHtml(d.recordNorm)}"
+                  data-master-name="${escapeHtml(d.masterName)}"
+                  data-batch="1">
+                  ⚡ Batch Merge Semua Tgl
+                </button>
+              </span>
+            </li>
+          `);
+        });
+      }
       if (item.nameCaseDiffRecords && item.nameCaseDiffRecords.length > 0) {
         const uniqCase = [...new Map(item.nameCaseDiffRecords.map(d => [normName(d.masterName), d])).values()];
         uniqCase.forEach(d => {
@@ -1973,7 +2060,7 @@ function renderAuditList() {
   listEl.querySelectorAll('.audit-merge-name-btn').forEach(btn => {
     btn.onclick = () => {
       const issue = issueById.get(btn.dataset.issueId);
-      if (issue) handleMergeCanonicalName(issue, btn.dataset.normName, btn.dataset.masterName, btn, btn.dataset.batch === '1');
+      if (issue) handleMergeCanonicalName(issue, btn.dataset.normName, btn.dataset.masterName, btn, btn.dataset.batch === '1', btn.dataset.sourceNorm || null);
     };
   });
 
